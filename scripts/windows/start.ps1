@@ -24,6 +24,21 @@ function Fail($msg) {
   exit 1
 }
 function Have($cmd) { return [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+
+# Tools installed after this window (or VS Code) was opened aren't on its PATH yet: add the
+# PATH Windows has saved now, plus the usual install folders, so a fresh install is found
+# without reopening anything.
+function Refresh-ToolPath {
+  $saved = @([Environment]::GetEnvironmentVariable("Path", "Machine"), [Environment]::GetEnvironmentVariable("Path", "User")) -join ";"
+  $extra = @("$env:ProgramFiles\Git\cmd", "$env:ProgramFiles\nodejs", "$env:LOCALAPPDATA\Microsoft\WinGet\Links")
+  $extra += @(Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*", "$env:ProgramFiles\Python3*" -Directory -ErrorAction SilentlyContinue |
+    Sort-Object Name -Descending | ForEach-Object { $_.FullName; Join-Path $_.FullName "Scripts" })
+  $have = @($env:Path -split ";" | Where-Object { $_ })
+  foreach ($d in (($saved -split ";") + $extra)) {
+    if ($d -and ($have -notcontains $d) -and (Test-Path -LiteralPath $d)) { $env:Path = "$env:Path;$d"; $have += $d }
+  }
+}
+Refresh-ToolPath
 function FileHash($path) {  # plain .NET (works even where the Get-FileHash cmdlet isn't available)
   if (-not (Test-Path $path)) { return "" }
   $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -110,9 +125,9 @@ if (-not $PyExe) {
     if ($ver -and $ver -ge [version]"3.11") { $PyExe = $exe; break }
   }
 }
-if (-not $PyExe) { Fail "Python 3.11 or newer is needed. Install it: winget install Python.Python.3.13  (then open a new window)" }
+if (-not $PyExe) { Fail "Python 3.11 or newer is needed. Install it: winget install --id Python.Python.3.13 -e --source winget  (or from python.org, ticking Add python.exe to PATH), then run this again" }
 Say "Using Python $(PyVersion $PyExe) at $PyExe"
-if (-not (Have node) -or -not (Have npm)) { Fail "Node.js is needed to build the screen part. Install it: winget install OpenJS.NodeJS.LTS  (then open a new window)" }
+if (-not (Have node) -or -not (Have npm)) { Fail "Node.js is needed to build the screen part. Install it: winget install --id OpenJS.NodeJS.LTS -e --source winget  (or from nodejs.org), then run this again" }
 
 # ---- Python environment
 $Venv = Join-Path $Root "backend\.venv"
