@@ -61,6 +61,7 @@ Pure, immutable functions return `{timeline}` or `{error}` and never partially a
 
 ## Phase 21 helpers
 
+- `imageov.py`: picture overlays. `pose_at` gives the picture's place at a moment (keyframes, then the motion preset); `filter_steps` turns the same rules into FFmpeg expressions (scale on the picture's own time, overlay position in frame fractions, opacity by `geq` when keyframed). The editor mirrors them in `frontend/src/timeline/imageov.ts`; both check the same `backend/tests/data/imageov_vectors.json`.
 - `multicam.py`: per-mic loudness on the main recording's clock → who's talking per 50 ms frame (each mic against its own normal level, smoothed by a 0.5 s majority vote) → shots with a hold time, a shortest shot and an optional wide camera; or switches at a pace, snapped to the quietest nearby moment. The Editor puts the switches on the edit (`frontend/src/timeline/phase21.ts`), splitting V1 and swapping each piece's file and source times by the camera's offset.
 - `colorfix.py`: samples 8 small frames of a recording, measures brightness percentiles, grey-world cast and saturation, and searches the Clip → Colour sliders by rendering each candidate through the export's own colour filters.
 - `frontend/src/timeline/commands.ts`: the typed commands (a fixed grammar mapped onto the normal edit operations). The optional local AI only produces such lines.

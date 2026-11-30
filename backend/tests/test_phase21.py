@@ -98,7 +98,7 @@ def test_multicam_schema_rules():
                 {**ok, "angles": [{"media_id": m}]}):                                        # one camera
         with pytest.raises(ValidationError):
             Multicam.model_validate(bad)
-    assert SCHEMA_VERSION == 10 and migrate({"schema_version": 9, "id": new_id(), "name": "x"})["schema_version"] == 10
+    assert SCHEMA_VERSION == 11 and migrate({"schema_version": 9, "id": new_id(), "name": "x"})["schema_version"] == 11
 
 
 def _cam(path: Path, colour: str, secs: float, expr: str, delay: float = 0.0):

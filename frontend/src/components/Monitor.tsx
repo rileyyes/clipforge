@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { poseAt } from "../timeline/imageov";
 import { effectSoundUrl, fmtTime, mediaUrl } from "../api";
 import { blurAt, clipAt, clipEnd, sourceTimeAt, timelineDuration, transitionAt } from "../timeline/ops";
 import { transitionLook } from "../timeline/transitionCss";
@@ -432,6 +433,13 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
               ) : <img src={`/api/projects/${projectId}/fx/images/${e.asset}`} style={{ width: e.size * 2.5 * scr.w, maxWidth: "none", display: "block" }} />}
             </div>
           ))}
+          {(timeline.overlays ?? []).filter((o) => playhead >= o.start - 0.02 && playhead < o.start + o.duration).map((o) => {   // 20 ms: a seek can land a hair early
+            
+            const p = poseAt(o, Math.max(0, playhead - o.start));   // Phase 23: the same motion rules as the export
+            return <img key={o.id} alt="" data-testid="picture-overlay-preview" src={`/api/projects/${projectId}/fx/images/${o.asset}`}
+              style={{ position: "absolute", left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${o.size * p.scale * 100}%`, maxWidth: "none",
+                transform: "translate(-50%,-50%)", opacity: p.opacity, pointerEvents: "none", display: "block" }} />;
+          })}
           {!hasPicture && <div className="overlay-msg">{duration > 0 ? "" : "Add media to the timeline to preview it here"}</div>}
           {hasPicture && videoError && <div className="overlay-msg">{videoError}</div>}
         </div>

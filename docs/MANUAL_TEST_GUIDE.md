@@ -198,6 +198,21 @@ Use a talking video with speech transcribed (Effects → Transcribe speech), ide
 
 **Notes:** the caption preview is a close look-alike; the export is exact. Fixing a word changes only its text (not when it's said). If you transcribe that recording again, its fixes are replaced.
 
+## Phase 23: pictures that move
+
+| # | Do this | You should see |
+|---|---|---|
+| 23.1 | Effects tab → Images → add a picture (or use one already in the project). Text tab → **Pictures over the video** → pick it → **Add at playhead** | The picture appears on the preview from the playhead, for 4 seconds; the picture's name is listed with its start time |
+| 23.2 | Set **Motion** to **Zoom in**, then move the playhead through the picture | The picture grows over half a second, then stays bigger. Export and check: it's bigger later |
+| 23.3 | Motion → **Shake**, then **Slide in from left** and **Bounce** | Shake jitters for about a second; the slide comes in from the left edge over half a second; bounce drops and rebounds |
+| 23.4 | Motion → **Ken Burns**, Strength 80% | The picture zooms and drifts slowly over its whole length |
+| 23.5 | Motion → **No motion**. Move the playhead inside the picture, press **Key** next to Across | A keyframe chip shows the time and the value (e.g. 0.0s → 50%) |
+| 23.6 | Move the playhead 2 s further on, type `90` in the **Across** box and press Enter | A second key at that time; the picture slides across between the two |
+| 23.7 | Click **×** on a keyframe chip, then press Ctrl+Z | The keyframe goes, then comes back |
+| 23.8 | Set **Opacity** keys (e.g. 0 at the start, 100% a second later) | The picture fades in between the two keys |
+| 23.9 | Export the project | The picture is in the video at the same place and size as in the preview, and it moves as you set it |
+| 23.10 | Remove the picture (Remove picture), then Ctrl+Z | It goes and comes back with its keyframes and motion |
+
 ## Phase 22: a roomier, easier editor
 
 | # | Do this | You should see |
