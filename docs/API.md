@@ -99,6 +99,10 @@ Saving the timeline also takes an automatic checkpoint, at most every 10 minutes
 
 Effects, caption and audio settings are saved with `PUT /timeline` (`effects`, `captions`, `audio`). Project schema v3 (clips: `transition_in`, `fade_in`, `fade_out`; audio tracks: `role`). Older projects migrate automatically. Schema v6 (Phase 12) adds `timeline.markers: [{id, t, label, color}]` (max 500); `POST /publish/suggest` takes `chapters: "auto" | "markers"` to build chapters from them (409 if there are none). Schema v9 (Phase 20) adds audio tracks' `volume` (0–2, default 1) and `solo`, `audio.fx_volume` (0–2, the level of all sound effects and bleeps) and clips' `blend` (`normal`, `screen`, `multiply`, `overlay`, `lighten`, `darken`, `addition`, `difference`, `softlight`; used on video tracks above the base one).
 
+## Phase 23: pictures that move
+
+Schema v11 adds `timeline.overlays`: a list of pictures over the video, each `{id, asset (a picture in the project's fx folder), label, start, duration (0.1–3600 s), x, y (centre, fractions of the frame), size (width, fraction of the frame), opacity, preset (none, shake, zoom, slide_left, slide_right, slide_up, slide_down, bounce, kenburns), strength (0–1), keyframes: {x|y|scale|opacity: [{t, v, ease}]}}`. Keyframe times count from the picture's start; `scale` is a multiplier of `size`. Up to 200 pictures and 64 keyframes per property. Pictures are placed and keyframed in the editor (Text tab → Pictures over the video); the export draws them after the pop-up images.
+
 ## Phase 21: multicam, auto colour, typed commands
 | Method | Path | Body | Description |
 |---|---|---|---|

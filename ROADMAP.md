@@ -182,6 +182,17 @@ Picked by looking for what earlier phases left unfinished (the four ⬜ items in
 - ✅ The effect is re-pinned to whatever footage is at the new time (so it still follows that moment when you move clips). Sounds and bleeps prefer the audio track. A time with no footage is refused with a message; an effect whose moment was cut out can be brought back by typing a time
 - ✅ Effect cards fit the side panel on a 1280-wide screen (the delete button and colour box were cut off)
 
+## Phase 23 — Pictures that move: overlays, motion presets, Ken Burns and keyframes 🟡 (built and tested automatically; waiting for your hands-on test)
+
+Pictures placed over the video (from the project's images, Effects → Images), animated the way the editors you looked at do it:
+
+- ✅ **Animated picture overlays** (Text tab → Pictures over the video): add one at the playhead, choose its length, position, width and opacity. It sits above the video and the pop-up pictures, below captions, titles and the logo
+- ✅ **Motion presets**: Shake, Zoom in, Slide in from left / right, Slide up / down, Bounce, and **Ken Burns** (a slow zoom and pan for stills). A **Strength** slider sets how far each one goes
+- ✅ **Keyframes** for Across, Down, Zoom (size) and Opacity: put a value at two or more moments, and the picture moves between them (straight, eased, or hold). Times count from the picture's start, so moving the picture keeps its animation. Presets add on top of keyframes
+- ✅ The preview uses the same rules as the export; the export is checked pixel by pixel against the Python rules (shared test values in `backend/tests/data/imageov_vectors.json`)
+- ✅ Schema v11 (old projects upgrade with no pictures)
+- ⏳ Not in this phase: rotation for pictures, pictures from a URL, a graph editor for easing, and the **title intro** from the video you linked (the page can't be read from here, so I need you to describe its style or send a few screenshots first)
+
 ## Phase 22 — A roomier, easier editor 🟡 (built and tested automatically; waiting for your hands-on test)
 
 From a look at the editor at 1280×720 and 1920×1080, where the tool panel was cramped and tools were hard to find:

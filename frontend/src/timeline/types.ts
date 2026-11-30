@@ -124,6 +124,18 @@ export interface Timeline {
   name_tags?: NameTags;
   /** Phase 21: several cameras of the same moment (angle 0 = the main recording) */
   multicam?: Multicam | null;
+  /** Phase 23: pictures placed over the video, with motion presets and keyframes */
+  overlays?: ImageOverlay[];
+}
+
+export const OVERLAY_PRESETS = ["none", "shake", "zoom", "slide_left", "slide_right", "slide_up", "slide_down", "bounce", "kenburns"] as const;
+export type OverlayPreset = typeof OVERLAY_PRESETS[number];
+export type OverlayProp = "x" | "y" | "scale" | "opacity";
+/** Phase 23: a picture over the video. Keyframe times count from the overlay's own start. */
+export interface ImageOverlay {
+  id: string; asset: string; label: string; start: number; duration: number;
+  x: number; y: number; size: number; opacity: number; preset: OverlayPreset; strength: number;
+  keyframes: Partial<Record<OverlayProp, Keyframe[]>>;
 }
 
 export interface MulticamAngle {
