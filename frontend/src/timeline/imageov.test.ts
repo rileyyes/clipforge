@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addOverlay, overlayEnd, poseAt, presetOffset, removeOverlay, removeOverlayKey, setOverlayKey, updateOverlay, valueAt } from "./imageov";
+import { addIntroCard, addOverlay, overlayEnd, poseAt, presetOffset, removeOverlay, removeOverlayKey, setOverlayKey, updateOverlay, valueAt } from "./imageov";
 import type { ImageOverlay, Timeline } from "./types";
 
 const id = (n: number) => n.toString(16).padStart(32, "0");
@@ -84,4 +84,17 @@ test("keyframes are kept in time order, replaced at the same moment, and removab
   assert.equal(tl.overlays![0].keyframes.x!.length, 1);
   tl = ok(removeOverlayKey(tl, oid, "x", 2));
   assert.equal(tl.overlays![0].keyframes.x, undefined);
+});
+
+test("an intro card puts a black backdrop behind the picture and fades both in and out", () => {
+  const r = addIntroCard(empty(), id(9), 2, 4);
+  assert.equal(r.error, undefined, r.error);
+  const ov = r.timeline!.overlays![0];
+  assert.equal(ov.backdrop, true);
+  assert.deepEqual(ov.keyframes.opacity!.map((k) => k.t), [0, 0.5, 3.5, 4]);
+  assert.deepEqual(ov.keyframes.opacity!.map((k) => k.v), [0, 1, 1, 0]);
+  assert.equal(poseAt(ov, 0).opacity, 0);
+  assert.equal(poseAt(ov, 2).opacity, 1);
+  assert.equal(poseAt(ov, 4).opacity, 0);
+  assert.ok(addIntroCard(empty(), "", 0).error);
 });

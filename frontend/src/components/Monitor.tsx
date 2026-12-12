@@ -434,11 +434,16 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
             </div>
           ))}
           {(timeline.overlays ?? []).filter((o) => playhead >= o.start - 0.02 && playhead < o.start + o.duration).map((o) => {   // 20 ms: a seek can land a hair early
-            
             const p = poseAt(o, Math.max(0, playhead - o.start));   // Phase 23: the same motion rules as the export
-            return <img key={o.id} alt="" data-testid="picture-overlay-preview" src={`/api/projects/${projectId}/fx/images/${o.asset}`}
-              style={{ position: "absolute", left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${o.size * p.scale * 100}%`, maxWidth: "none",
-                transform: "translate(-50%,-50%)", opacity: p.opacity, pointerEvents: "none", display: "block" }} />;
+            return (
+              <React.Fragment key={o.id}>
+                {o.backdrop && <div data-testid="picture-overlay-backdrop"
+                  style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", background: "#000", opacity: p.opacity, pointerEvents: "none" }} />}
+                <img alt="" data-testid="picture-overlay-preview" src={`/api/projects/${projectId}/fx/images/${o.asset}`}
+                  style={{ position: "absolute", left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${o.size * p.scale * 100}%`, maxWidth: "none",
+                    transform: "translate(-50%,-50%)", opacity: p.opacity, pointerEvents: "none", display: "block" }} />
+              </React.Fragment>
+            );
           })}
           {!hasPicture && <div className="overlay-msg">{duration > 0 ? "" : "Add media to the timeline to preview it here"}</div>}
           {hasPicture && videoError && <div className="overlay-msg">{videoError}</div>}

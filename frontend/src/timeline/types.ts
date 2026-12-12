@@ -135,6 +135,8 @@ export type OverlayProp = "x" | "y" | "scale" | "opacity";
 export interface ImageOverlay {
   id: string; asset: string; label: string; start: number; duration: number;
   x: number; y: number; size: number; opacity: number; preset: OverlayPreset; strength: number;
+  /** A full black frame behind the picture, fading with it (intro cards) */
+  backdrop?: boolean;
   keyframes: Partial<Record<OverlayProp, Keyframe[]>>;
 }
 
