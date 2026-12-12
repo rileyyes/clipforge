@@ -32,7 +32,7 @@ from .jobs import JobContext
 from .schema import Clip, MediaAsset, OutputSettings, Project, Track
 from . import effects as fx
 from .effects import boosts_for_clip, mutes_for_clip
-from . import look
+from . import look, imageov
 from . import facecam, matte
 from . import titles as titles_mod
 from . import blur as blur_mod
@@ -896,6 +896,9 @@ def _video_effects(project: Project, project_dir: Path, plan: "RenderPlan", out:
         g.append(f"[{last}][p{i}]overlay=x={px}:y={py}:eof_action=pass[po{i}]")
         last = f"po{i}"
         k += 1
+    # Phase 23: picture overlays with motion presets and keyframes
+    last, more, k = imageov.add_overlays(project.timeline.overlays, project_dir, work, W, H, F, D, last,
+                                         g, more, k, win=(lo, hi) if win else None, tag=tag)
     cwd = None
     bl = [b for b in project.timeline.blurs
           if b.start < D and (not win or (b.start + b.duration > lo - 0.1 and b.start < hi + 0.1))]

@@ -58,6 +58,8 @@ echo "== browser E2E: Phase 21 (edit by typing, multicam, auto colour, motion gr
 python3 scripts/e2e_phase21.py 2>&1 | grep -E "OK|multicam shots|camera B colour|export pixels|Error|assert"
 echo "== browser E2E: Phase 22 (resizable panels, tool search, folding, title gallery, track headers, light theme)"
 python3 scripts/e2e_phase22.py 2>&1 | grep -E "OK|tool panel at|track headers|preview width|Error|assert|waiting for|line [0-9]+, in main"
+echo "== browser E2E: Phase 23 (picture overlays: motion presets, keyframes, export)"
+python3 scripts/e2e_phase23.py 2>&1 | grep -E "OK|Error|assert|line [0-9]+, in main"
 echo "== smoke test: import, export, cached re-export through a running server"
 SMOKE_WS=$(mktemp -d)
 pushd backend >/dev/null

@@ -6,6 +6,7 @@ import HistoryPanel from "../components/HistoryPanel";
 import FaceCamPanel from "../components/FaceCamPanel";
 import ScriptPanel from "../components/ScriptPanel";
 import TitlesPanel from "../components/TitlesPanel";
+import PictureOverlayPanel from "../components/PictureOverlayPanel";
 import { NameTagsPanel } from "../components/NameTagsPanel";
 import BlurPanel from "../components/BlurPanel";
 import BeatPanel from "../components/BeatPanel";
@@ -592,7 +593,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               top={<BrandApply projectId={projectId} timeline={timeline} captions={captions!} watermarkOn={!!project?.watermark}
                 commit={commit} setCaptions={(c, label) => setFx(effects, c, label)}
                 onWatermark={() => { reloadMedia(); }} onMediaAdded={async () => { await reloadMedia(); refreshJobs(); }} />}
-              bottom={<NameTagsPanel timeline={timeline} commit={commit} />} />
+              bottom={<><PictureOverlayPanel projectId={projectId} timeline={timeline} playhead={playhead} commit={commit} /><NameTagsPanel timeline={timeline} commit={commit} /></>} />
           ) : rightTab === "script" ? (
             <ScriptPanel timeline={timeline} playhead={playhead} playing={playing} byMedia={byMedia} onFixWord={fixWord}
               seek={(t) => { setPlaying(false); seek(t); }} openEffects={() => setRightTab("fx")}

@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .storage import ID_RE
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 EPS = 1e-3  # 1 ms tolerance for float comparisons
 MIN_CLIP_DURATION = 0.04  # ~1 frame at 25 fps
 
@@ -378,6 +378,7 @@ class Timeline(Strict):
     counters: list["Counter"] = Field(default_factory=list, max_length=4)   # Phase 18
     name_tags: "NameTags" = Field(default_factory=lambda: NameTags())        # Phase 18
     multicam: Optional["Multicam"] = None                                     # Phase 21
+    overlays: list["ImageOverlay"] = Field(default_factory=list, max_length=200)  # Phase 23
 
     @property
     def duration(self) -> float:
@@ -533,6 +534,57 @@ class FaceCam(Strict):
     @classmethod
     def _v_ids(cls, v: str) -> str:
         return _check_id(v)
+
+
+OVERLAY_PRESETS = ("none", "shake", "zoom", "slide_left", "slide_right", "slide_up", "slide_down",
+                   "bounce", "kenburns")
+# keyframe ranges for picture overlays (x/y are fractions of the frame, scale a multiplier of size)
+OV_KF_LIMITS = {"x": (-0.5, 1.5), "y": (-0.5, 1.5), "scale": (0.02, 5), "opacity": (0, 1)}
+
+
+class ImageOverlay(Strict):
+    """Phase 23: a picture (a file in the project's fx folder, e.g. from My library) placed over
+    the video for a stretch of the timeline. It can move on its own: a motion preset (shake,
+    zoom, slide, bounce or Ken Burns) and/or keyframes for x, y, scale and opacity. Keyframe
+    times count from the overlay's own start, in timeline seconds."""
+    id: str
+    asset: str  # id of a picture in the project's fx folder (32 hex characters)
+    label: str = Field(default="", max_length=60)
+    start: float = Field(ge=0, le=86400)
+    duration: float = Field(default=4.0, ge=0.1, le=3600)
+    x: float = Field(default=0.5, ge=0, le=1)          # centre, fraction of the frame width
+    y: float = Field(default=0.5, ge=0, le=1)          # centre, fraction of the frame height
+    size: float = Field(default=0.3, gt=0.02, le=1.0)  # width, fraction of the frame width
+    opacity: float = Field(default=1.0, ge=0, le=1)
+    preset: Literal[OVERLAY_PRESETS] = "none"
+    strength: float = Field(default=0.5, ge=0, le=1)
+    keyframes: dict[str, list[Keyframe]] = Field(default_factory=dict)
+
+    @field_validator("id", "asset")
+    @classmethod
+    def _v_ids(cls, v: str) -> str:
+        return _check_id(v)
+
+    @field_validator("keyframes")
+    @classmethod
+    def _v_keyframes(cls, v: dict) -> dict:
+        out = {}
+        for prop, kfs in v.items():
+            if prop not in OV_KF_LIMITS:
+                raise ValueError(f"'{prop}' can't be keyframed on a picture overlay")
+            if not kfs:
+                continue
+            if len(kfs) > MAX_KEYFRAMES:
+                raise ValueError(f"at most {MAX_KEYFRAMES} keyframes per property")
+            lo, hi = OV_KF_LIMITS[prop]
+            for a, b in zip(kfs, kfs[1:]):
+                if b.t - a.t < 0.001:
+                    raise ValueError("keyframes must be in time order, at least 1 ms apart")
+            for k in kfs:
+                if not lo <= k.v <= hi:
+                    raise ValueError(f"{prop} keyframe value {k.v} is outside {lo}…{hi}")
+            out[prop] = kfs
+        return out
 
 
 class Counter(Strict):
@@ -768,6 +820,8 @@ def migrate(data: dict) -> dict:
         data = {**data, "schema_version": 9}
     if data.get("schema_version", 9) < 10:  # v9 -> v10: multicam, motion-graphics titles (defaulted)
         data = {**data, "schema_version": 10}
+    if data.get("schema_version", 10) < 11:  # v10 -> v11: picture overlays with motion and keyframes (none)
+        data = {**data, "schema_version": 11}
     return data
 
 
