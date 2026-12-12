@@ -166,8 +166,27 @@ def add_overlays(overlays: Sequence[ImageOverlay], project_dir: Path, work: Path
         except Exception:  # noqa: BLE001 - a broken picture must not kill the export
             continue
         dur = max(0.1, min(ov.start + ov.duration, D) - ov.start)
+        if ov.backdrop:
+            # a full black frame under the picture: it takes only the picture's opacity (not its
+            # motion), so a fade-out of the picture also fades the black away
+            black = work / f"ovb{tag}_{i:04d}.png"
+            _black_frame(black, W, H)
+            bd = ov.model_copy(update={"size": 1.0, "x": 0.5, "y": 0.5, "preset": "none",
+                                       "keyframes": {k2: v for k2, v in ov.keyframes.items() if k2 == "opacity"}})
+            more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(black)]
+            steps, last = filter_steps(bd, W, H, ov.start, ov.start + dur, k, last, f"{tag}{i}b")
+            g.extend(steps)
+            k += 1
         more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(png)]
         steps, last = filter_steps(ov, W, H, ov.start, ov.start + dur, k, last, f"{tag}{i}")
         g.extend(steps)
         k += 1
     return last, more, k
+
+
+def _black_frame(path: Path, W: int, H: int) -> None:
+    """An opaque black W×H PNG (written once per export piece)."""
+    if path.exists():
+        return
+    from PIL import Image
+    Image.new("RGBA", (W, H), (0, 0, 0, 255)).save(path)

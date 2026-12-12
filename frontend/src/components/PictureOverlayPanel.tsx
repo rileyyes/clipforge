@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { call } from "../api";
-import { OV_LIMITS, PRESET_LABELS, addOverlay, overlayEnd, poseAt, removeOverlay, removeOverlayKey, setOverlayKey, updateOverlay } from "../timeline/imageov";
+import { OV_LIMITS, PRESET_LABELS, addIntroCard, addOverlay, overlayEnd, poseAt, removeOverlay, removeOverlayKey, setOverlayKey, updateOverlay } from "../timeline/imageov";
 import type { OpResult } from "../timeline/ops";
 import type { ImageOverlay, OverlayProp, Timeline } from "../timeline/types";
 
@@ -15,6 +15,8 @@ export default function PictureOverlayPanel({ projectId, timeline, playhead, com
   const [sel, setSel] = useState<string | null>(null);
   const [pictures, setPictures] = useState<string[]>([]);
   const [pick, setPick] = useState("");
+  const [err, setErr] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     call<{ images: string[] }>("GET", `/api/projects/${projectId}/fx/images`).then((r) => {
       setPictures(r.images);
@@ -32,22 +34,40 @@ export default function PictureOverlayPanel({ projectId, timeline, playhead, com
     <div className="insp-section" data-testid="overlay-panel" style={{ marginBottom: 0 }}>
       <h3 style={{ margin: 0 }}>Pictures over the video</h3>
       <div className="dim" style={{ fontSize: 11, marginBottom: 6 }}>
-        A picture from your project (add one in Effects → Images), placed over the video. Give it a motion preset, or keyframes at two or more moments.
+        A picture (any PNG, JPEG, WebP or GIF), placed over the video. Give it a motion preset, or keyframes at two or more moments.
       </div>
-      {pictures.length === 0 ? (
-        <div className="dim" style={{ fontSize: 12 }}>No pictures in this project yet. Add one in Effects → Images.</div>
-      ) : (
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <select aria-label="Picture to add" value={pick} onChange={(e) => setPick(e.target.value)}>
-            {pictures.map((p, i) => <option key={p} value={p}>Picture {i + 1}</option>)}
-          </select>
-          <img alt="" src={`/api/projects/${projectId}/fx/images/${pick}`} style={{ height: 28, borderRadius: 3 }} />
-          <button className="btn sm" data-testid="overlay-add" onClick={() => {
-            const r = addOverlay(timeline, pick, playhead, 4);
-            if (commit(r, "Add a picture") && r.id) setSel(r.id);
-          }}>Add at playhead</button>
-        </div>
-      )}
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        {pictures.length > 0 && (
+          <>
+            <select aria-label="Picture to add" value={pick} onChange={(e) => setPick(e.target.value)}>
+              {pictures.map((p, i) => <option key={p} value={p}>Picture {i + 1}</option>)}
+            </select>
+            <img alt="" src={`/api/projects/${projectId}/fx/images/${pick}`} style={{ height: 28, borderRadius: 3 }} />
+            <button className="btn sm" data-testid="overlay-add" onClick={() => {
+              const r = addOverlay(timeline, pick, playhead, 4);
+              if (commit(r, "Add a picture") && r.id) setSel(r.id);
+            }}>Add at playhead</button>
+            <button className="btn sm" data-testid="intro-add" title="A picture on a black frame that fades in, holds and fades out"
+              onClick={() => {
+                const r = addIntroCard(timeline, pick, playhead, 4);
+                if (commit(r, "Add an intro card") && r.id) setSel(r.id);
+              }}>Intro card</button>
+          </>
+        )}
+        <button className="btn sm" data-testid="overlay-upload" onClick={() => fileRef.current?.click()}>Upload picture…</button>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-testid="overlay-file" onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = "";
+          if (!f) return;
+          setErr("");
+          const r = await fetch(`/api/projects/${projectId}/fx/images`, { method: "POST", headers: { "X-RJClip": "1" }, body: f });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) return setErr(d.error || "Could not add that picture");
+          setPictures((list) => [...list, d.id]);
+          setPick(d.id);
+        }} />
+      </div>
+      {err && <div role="alert" style={{ color: "var(--danger, #c33)", fontSize: 12, marginTop: 4 }}>{err}</div>}
+      {pictures.length === 0 && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Any PNG, JPEG, WebP or GIF works. Upload one to start.</div>}
 
       {overlays.length > 0 && (
         <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 8 }} role="listbox" aria-label="Pictures">
@@ -62,6 +82,11 @@ export default function PictureOverlayPanel({ projectId, timeline, playhead, com
         <div style={{ display: "grid", gap: 6, marginTop: 8 }} data-testid="overlay-editor">
           <label className="field">Label
             <input value={cur.label} maxLength={60} onChange={(e) => set({ label: e.target.value }, "Rename picture")} />
+          </label>
+          <label className="field" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <input type="checkbox" data-testid="overlay-backdrop" checked={!!cur.backdrop}
+              onChange={(e) => set({ backdrop: e.target.checked }, "Black background", false)} />
+            Black background behind the picture
           </label>
           <label className="field">Motion
             <select value={cur.preset} onChange={(e) => set({ preset: e.target.value as ImageOverlay["preset"] }, "Set motion", false)}>

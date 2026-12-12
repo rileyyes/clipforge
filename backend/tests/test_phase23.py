@@ -133,21 +133,32 @@ def _white_png(tmp: Path) -> Path:
     return p
 
 
-def _render_overlay(tmp: Path, ov: ImageOverlay) -> list[np.ndarray]:
-    """Render ov over a black 4 s frame at 10 fps and return every frame (H, W, 3)."""
+def _render_overlay(tmp: Path, ov: ImageOverlay, base: str = "black") -> list[np.ndarray]:
+    """Render ov over a 4 s base frame (black, or the given colour) at 10 fps; return every frame (H, W, 3)."""
     pic = _white_png(tmp)
     work = tmp
-    last, more, k = "v0", [], 1
+    last, k = "v0", 1
     g: list[str] = []
     png = work / "ov_x.png"
     from app.effects import image_png
     image_png(pic, max(2, int(W * ov.size)), png)
     dur = ov.duration
     more = ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(png)]
+    if ov.backdrop:
+        black = work / "ov_black.png"
+        imageov._black_frame(black, W, H)
+        bd = ov.model_copy(update={"size": 1.0, "x": 0.5, "y": 0.5, "preset": "none",
+                                   "keyframes": {k2: v for k2, v in ov.keyframes.items() if k2 == "opacity"}})
+        more = ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(black)] + more
+        steps, last = imageov.filter_steps(bd, W, H, ov.start, ov.start + dur, 1, last, "tb")
+        g.extend(steps)
+        k = 2
+        more_pic = more[4:]   # the picture input follows the backdrop input
     steps, last = imageov.filter_steps(ov, W, H, ov.start, ov.start + dur, k, last, "t")
     g.extend(steps)
     fc = "[0:v]null[v0];" + ";".join(g) + f";[{last}]format=rgb24[out]"
-    cmd = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={FPS}:d=4.2",
+    cmd = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x707070:s={W}x{H}:r={FPS}:d=4.2" if base == "grey"
+           else f"color=c=black:s={W}x{H}:r={FPS}:d=4.2",
            *more, "-filter_complex", fc, "-map", "[out]", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
     raw = subprocess.run(cmd, capture_output=True, check=True).stdout
     n = len(raw) // (W * H * 3)
@@ -261,3 +272,21 @@ def test_export_draws_the_moving_picture(tmp_path):
     assert white_width(0.5) == 0                     # not there before its start
     early, late = white_width(1.2), white_width(3.5)
     assert early > 0 and late > early + 4, (early, late)   # it's there, and it zooms in
+
+
+@pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg is not installed")
+def test_backdrop_blacks_out_the_frame_behind_the_picture(tmp_path):
+    """An intro card: a grey video (112) behind it turns black while the card is up, and the grey
+    comes back when the card fades out."""
+    ov = _ov(backdrop=True, keyframes={"opacity": [Keyframe(t=0, v=0.0), Keyframe(t=0.5, v=1.0),
+                                                   Keyframe(t=2.5, v=1.0), Keyframe(t=3.0, v=0.0)]})
+    frames = _render_overlay(tmp_path, ov, base="grey")
+
+    def corner(u):   # top-left corner, well away from the picture
+        return float(frames[round((START + u) * FPS)][4, 4].mean())
+
+    assert abs(corner(0.0) - 112) < 4            # before the card fades in: the grey video
+    assert abs(corner(0.1) - 0.8 * 112) < 6      # 20% through the fade-in: 20% black over grey
+    assert corner(1.0) < 4                       # card is up: black behind the picture
+    assert abs(corner(2.9) - 0.8 * 112) < 6      # fading out: the card is 20% opaque, so 80% grey shows
+    assert abs(corner(3.5) - 112) < 4            # card gone: the grey video shows through

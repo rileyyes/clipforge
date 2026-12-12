@@ -212,6 +212,9 @@ Use a talking video with speech transcribed (Effects → Transcribe speech), ide
 | 23.8 | Set **Opacity** keys (e.g. 0 at the start, 100% a second later) | The picture fades in between the two keys |
 | 23.9 | Export the project | The picture is in the video at the same place and size as in the preview, and it moves as you set it |
 | 23.10 | Remove the picture (Remove picture), then Ctrl+Z | It goes and comes back with its keyframes and motion |
+| 23.11 | Text tab → Pictures over the video → **Upload picture…** → pick a JPEG or WebP from your computer | The picture is added to the picker and selected; no need to visit Effects |
+| 23.12 | Pick a picture and press **Intro card** | A black frame with the picture in the middle appears at the playhead for 4 seconds: it fades in over half a second, holds, and fades out |
+| 23.13 | Select a picture overlay and tick **Black background behind the picture** | The area around the picture goes black, and it fades with the picture; the export matches the preview |
 
 ## Phase 22: a roomier, easier editor
 

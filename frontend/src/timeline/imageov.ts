@@ -91,13 +91,30 @@ export function addOverlay(tl: Timeline, asset: string, at: number, duration = 4
   if ((tl.overlays ?? []).length >= OV_MAX_COUNT) return { error: `Up to ${OV_MAX_COUNT} pictures` };
   const ov: ImageOverlay = {
     id: newId(), asset, label: "", start: round(Math.max(0, at)), duration: round(clamp(duration, ...OV_DURATION)),
-    x: 0.5, y: 0.5, size: 0.3, opacity: 1, preset: "none", strength: 0.5, keyframes: {},
+    x: 0.5, y: 0.5, size: 0.3, opacity: 1, preset: "none", strength: 0.5, backdrop: false, keyframes: {},
   };
   return { timeline: { ...tl, overlays: [...(tl.overlays ?? []), ov] }, id: ov.id };
 }
 
+/** Phase 23: an intro card — a picture on a black frame that fades in, holds, and fades out. */
+export function addIntroCard(tl: Timeline, asset: string, at: number, duration = 4): OpResult & { id?: string } {
+  const len = Math.max(duration, 1.5);
+  const r = addOverlay(tl, asset, at, len);
+  if (r.error || !r.id) return r;
+  const fade = Math.min(0.5, len / 4);
+  const keyed = updateOverlay(r.timeline!, r.id, { backdrop: true, size: 0.4 });
+  if (keyed.error) return keyed;
+  let next = keyed.timeline!;
+  for (const [u, v] of [[0, 0], [fade, 1], [len - fade, 1], [len, 0]] as [number, number][]) {
+    const k = setOverlayKey(next, r.id, "opacity", u, v, "ease");
+    if (k.error) return k;
+    next = k.timeline!;
+  }
+  return { timeline: next, id: r.id };
+}
+
 export function updateOverlay(tl: Timeline, id: string,
-  patch: Partial<Pick<ImageOverlay, "label" | "start" | "duration" | "x" | "y" | "size" | "opacity" | "preset" | "strength">>): OpResult {
+  patch: Partial<Pick<ImageOverlay, "label" | "start" | "duration" | "x" | "y" | "size" | "opacity" | "preset" | "strength" | "backdrop">>): OpResult {
   const cur = (tl.overlays ?? []).find((o) => o.id === id);
   if (!cur) return { error: "Picture not found" };
   const n: ImageOverlay = { ...cur, ...patch };
@@ -109,6 +126,7 @@ export function updateOverlay(tl: Timeline, id: string,
   n.size = clamp(n.size, 0.03, 1);
   n.opacity = clamp(n.opacity, 0, 1);
   n.strength = clamp(n.strength, 0, 1);
+  n.backdrop = !!n.backdrop;
   if (!(OVERLAY_PRESETS as readonly string[]).includes(n.preset)) return { error: "Unknown motion preset" };
   return { timeline: { ...tl, overlays: (tl.overlays ?? []).map((o) => (o.id === id ? n : o)) } };
 }

@@ -191,6 +191,8 @@ Pictures placed over the video (from the project's images, Effects → Images), 
 - ✅ **Keyframes** for Across, Down, Zoom (size) and Opacity: put a value at two or more moments, and the picture moves between them (straight, eased, or hold). Times count from the picture's start, so moving the picture keeps its animation. Presets add on top of keyframes
 - ✅ The preview uses the same rules as the export; the export is checked pixel by pixel against the Python rules (shared test values in `backend/tests/data/imageov_vectors.json`)
 - ✅ Schema v11 (old projects upgrade with no pictures)
+- ✅ **Upload any picture** from the Pictures panel (PNG, JPEG, WebP or GIF), not only the ones already in the project
+- ✅ **Intro card**: one click puts a picture on a full black frame that fades in, holds and fades out. Any picture overlay can also get a **Black background** (a full black frame behind it)
 - ⏳ Not in this phase: rotation for pictures, pictures from a URL, a graph editor for easing, and the **title intro** from the video you linked (the page can't be read from here, so I need you to describe its style or send a few screenshots first)
 
 ## Phase 22 — A roomier, easier editor 🟡 (built and tested automatically; waiting for your hands-on test)

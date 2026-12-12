@@ -558,6 +558,7 @@ class ImageOverlay(Strict):
     opacity: float = Field(default=1.0, ge=0, le=1)
     preset: Literal[OVERLAY_PRESETS] = "none"
     strength: float = Field(default=0.5, ge=0, le=1)
+    backdrop: bool = False   # Phase 23: a full black frame behind the picture, fading with it (intro cards)
     keyframes: dict[str, list[Keyframe]] = Field(default_factory=dict)
 
     @field_validator("id", "asset")
