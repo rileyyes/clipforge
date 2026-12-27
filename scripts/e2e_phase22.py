@@ -173,7 +173,7 @@ async def main(pid):
         await pg.get_by_role("button", name="Close").click()
         await pg.keyboard.press("Control+k")
         await box.fill("qqqq")
-        await pg.get_by_text("Nothing called").wait_for()
+        assert "qqqq" in await pg.get_by_test_id("search-ask").inner_text()   # no such tool: offers to ask the copilot
         await pg.keyboard.press("Escape")
         assert not await pg.get_by_test_id("tool-search").count()
 
