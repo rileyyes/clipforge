@@ -124,7 +124,7 @@ export default function ExportPage({ projectId }: { projectId: string }) {
                     await api.deleteExport(projectId, x.file); loadExports();
                   }}><Icon name="trash" size={14} /></button>
                 </div>
-                {preview === x.file && <video src={exportUrl(projectId, x.file, true)} controls style={{ width: "100%", maxHeight: 360, background: "#000", borderRadius: 8 }} />}
+                {preview === x.file && <video src={exportUrl(projectId, x.file, true)} controls style={{ width: "100%", maxHeight: 360, background: "#000", borderRadius: 3 }} />}
                 {x.validation && (
                   <div className="checks">
                     {x.validation.checks.map((c) => (

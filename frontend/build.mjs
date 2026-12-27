@@ -19,6 +19,8 @@ const options = {
   target: ["chrome110", "firefox115", "safari16"],
   jsx: "automatic",
   define: { "process.env.NODE_ENV": JSON.stringify(watch ? "development" : "production") },
+  loader: { ".woff": "file" },
+  assetNames: "[name]-[hash]",
   logLevel: "info",
 };
 

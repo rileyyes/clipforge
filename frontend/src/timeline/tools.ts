@@ -11,6 +11,7 @@ export interface Tool {
   tab?: Tab; section?: string;       // jump: open the tab, unfold + scroll to the section with this heading
   needsClip?: boolean;               // the section only shows with a clip selected
   action?: Action;
+  ask?: string;                      // hands this request to the copilot
 }
 
 const T = (name: string, tab: Tab, section: string, keywords: string, needsClip = false): Tool =>
@@ -52,6 +53,7 @@ export const TOOLS: Tool[] = [
   T("Blur / hide something", "blur", "Hide something", "blur pixelate hide face plate privacy censor box track"),
   // Music
   T("Background music", "beat", "Background music", "music song soundtrack background library"),
+  T("Music library (built-in songs)", "beat", "Music library", "free music songs library built in royalty free lofi epic"),
   T("Sound mixer", "beat", "Sound mixer", "mixer volume balance music level solo mute track effects level"),
   T("Beat sync", "beat", "Beat sync", "beat sync cut to the beat bpm rhythm"),
   // Face cam
@@ -59,7 +61,6 @@ export const TOOLS: Tool[] = [
   T("Face cam sync", "cam", "Sync", "sync line up audio face cam offset"),
   T("Face cam background removal", "cam", "Background", "remove background matte cutout face cam"),
   // AI
-  T("Tell RJClip what to do", "ai", "Tell RJClip what to do", "command type instructions ai chat do it natural language"),
   T("Multicam (switch cameras)", "ai", "Multicam", "multicam multi camera angles podcast interview switch cut speaker"),
   T("Pacing checker", "ai", "Pacing checker", "pacing slow boring speed retention"),
   T("Funny-moment finder", "ai", "Funny-moment finder", "funny laugh moments highlights reaction"),
@@ -68,6 +69,12 @@ export const TOOLS: Tool[] = [
   T("Voiceover", "ai", "Voiceover", "voiceover narration tts record voice"),
   // History
   { name: "Saved versions", where: "History tab", keywords: "history versions restore backup autosave save compare", tab: "history" },
+  // The copilot
+  A("Ask the copilot", "command", "command type instructions ai chat assistant copilot tell do it natural language", "Copilot"),
+  ...([["Remove silence", "Remove the silence", "silence pauses gaps dead air cut quiet"], ["Remove filler words", "Remove filler words", "um uh filler retakes stutter"],
+    ["Make a highlight reel", "Make a 30-second highlight reel", "highlights best moments montage trailer recap"], ["Mark scene changes", "Mark the scene changes", "scene shot changes detect markers"],
+    ["Find funny moments", "Find the funny moments", "laughs laughter funny jokes"], ["Improve the sound", "Improve the sound", "noise loudness voice clean audio"]] as const)
+    .map(([name, ask, keywords]): Tool => ({ name, where: "Copilot: shows you a preview first", keywords, ask })),
   // Commands
   A("Export", "export", "export render save mp4 download youtube"),
   A("Add a marker", "marker", "marker chapter flag m"),

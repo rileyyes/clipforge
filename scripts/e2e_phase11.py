@@ -87,11 +87,12 @@ async def main(pid):
         await pg.locator(".clip.video").first.wait_for()
         exp = await pg.get_by_role("button", name="Export").bounding_box()
         assert exp["x"] + exp["width"] <= 1280
-        tabs = pg.get_by_role("tab")
+        tabs = pg.locator(".side-tabs").get_by_role("tab")
         n = await tabs.count()
         assert n == 9, n  # every side tab fits, including the AI tab (Phase 16)
         last = await tabs.nth(n - 1).bounding_box()
-        assert last["x"] + last["width"] <= 1281
+        side = await pg.locator(".pane.side").bounding_box()
+        assert last["x"] + last["width"] <= 1281 and last["y"] + last["height"] <= side["y"] + side["height"] + 1, (last, side)
 
         # ---- overlay lane: click selects, drag moves, edge resizes
         lane = pg.get_by_test_id("overlay-lane")

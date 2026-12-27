@@ -30,7 +30,9 @@ import { Icon } from "./ui";
  * Preview limitations (export is exact): colour and transitions are CSS look-alikes.
  */
 export default function Monitor({ projectId, timeline, media, output, playhead, setPlayhead, playing, setPlaying, effects = [],
-  lightPreview = false, onLightPreview, facecam = null, drawBox, drawMessage, pickPoints = null, captions = null, titleSel = null, onTitleMove, watermark = null, fxVolume = 1, pictureSel = null, onPicture }: {
+  lightPreview = false, onLightPreview, facecam = null, drawBox, drawMessage, pickPoints = null, captions = null, titleSel = null, onTitleMove, watermark = null, fxVolume = 1, pictureSel = null, onPicture, note = null }: {
+  /** a strip above the picture (the copilot's preview controls) */
+  note?: React.ReactNode;
   /** Phase 24: pictures can be dragged, resized and turned on the preview */
   pictureSel?: string | null; onPicture?: (id: string, change: { x?: number; y?: number; size?: number; rotation?: number } | null) => void;
   /** Phase 20 mixer: level of all sound effects and bleeps */
@@ -361,6 +363,7 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
           <defs>{keyed.map((c) => <filter key={c.id} id={`ck-${c.id}`} colorInterpolationFilters="sRGB" x="0" y="0" width="1" height="1"><feColorMatrix type="matrix" values={chromaMatrix(c.chroma!)} /></filter>)}</defs>
         </svg>
       )}
+      {note}
       <div className="screen-wrap" ref={wrapRef}>
         <div className="screen" ref={screenRef} style={room
           ? { width: Math.floor(Math.min(room.w, room.h * ar)), height: Math.floor(Math.min(room.w, room.h * ar) / ar) }
@@ -512,27 +515,32 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
         <audio key={t.id} ref={(el) => { audioRefs.current[t.id] = el; }} preload="auto" data-track={t.name} />
       ))}
       <div className="transport">
-        <button className="btn icon ghost" title="Go to start (Home)" onClick={() => { setPlaying(false); setPlayhead(0); }}><Icon name="start" /></button>
-        <button className="btn icon ghost" title="Previous frame (←)" onClick={() => step(-1)}><Icon name="prev" /></button>
-        <button className="btn icon" title="Play / pause (Space)" onClick={() => { ensureAudio(); setPlaying(!playing); }} disabled={duration <= 0}>
-          <Icon name={playing ? "pause" : "play"} />
-        </button>
-        <button className="btn icon ghost" title="Next frame (→)" onClick={() => step(1)}><Icon name="next" /></button>
-        <button className="btn icon ghost" title="Go to end (End)" onClick={() => { setPlaying(false); setPlayhead(duration); }}><Icon name="end" /></button>
-        <span className="tc">{fmtTime(playhead)}</span>
-        <span className="muted mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>/ {fmtTime(duration)}</span>
-        <span className="spacer" />
-        <button className={"btn sm" + (guides ? " on" : " ghost")} aria-label="Safe-area guides"
-          title={output.height > output.width ? "Show where YouTube Shorts puts its buttons and captions" : "Show title-safe and action-safe areas"}
-          onClick={() => { setGuides(!guides); try { localStorage.setItem("cf:guides", guides ? "0" : "1"); } catch { /* storage unavailable */ } }}>
-          <Icon name="guides" size={14} /><span className="lbl">Guides</span></button>
-        {onLightPreview && (
-          <button className={"btn sm" + (lightPreview ? " on" : " ghost")} onClick={() => onLightPreview(!lightPreview)} aria-label={lightPreview ? "Light preview on" : "Light preview"}
-            title="Play small 540p preview copies instead of the full files — smoother on slow computers. Exports always use the originals.">
-            <span className="lbl-short">{lightPreview ? "Light on" : "Light"}</span><span className="lbl">{lightPreview ? "Light preview on" : "Light preview"}</span>
+        <div className="t-left">
+          <span className="tc">{fmtTime(playhead)}</span>
+          <span className="muted mono total">{fmtTime(duration)}</span>
+        </div>
+        <div className="t-mid">
+          <button className="btn icon ghost" title="Go to start (Home)" onClick={() => { setPlaying(false); setPlayhead(0); }}><Icon name="start" /></button>
+          <button className="btn icon ghost" title="Previous frame (←)" onClick={() => step(-1)}><Icon name="prev" /></button>
+          <button className="play-btn" title="Play / pause (Space)" aria-label={playing ? "Pause" : "Play"} onClick={() => { ensureAudio(); setPlaying(!playing); }} disabled={duration <= 0}>
+            <Icon name={playing ? "pause" : "play"} size={18} />
           </button>
-        )}
-        <span className="muted res" style={{ fontSize: 11, whiteSpace: "nowrap" }}>{output.width}×{output.height} · {output.fps} fps</span>
+          <button className="btn icon ghost" title="Next frame (→)" onClick={() => step(1)}><Icon name="next" /></button>
+          <button className="btn icon ghost" title="Go to end (End)" onClick={() => { setPlaying(false); setPlayhead(duration); }}><Icon name="end" /></button>
+        </div>
+        <div className="t-right">
+          <span className="muted res mono">{output.width}×{output.height} · {output.fps} fps</span>
+          <button className={"btn sm" + (guides ? " on" : " ghost")} aria-label="Safe-area guides"
+            title={output.height > output.width ? "Show where YouTube Shorts puts its buttons and captions" : "Show title-safe and action-safe areas"}
+            onClick={() => { setGuides(!guides); try { localStorage.setItem("cf:guides", guides ? "0" : "1"); } catch { /* storage unavailable */ } }}>
+            <Icon name="guides" size={14} /><span className="lbl">Guides</span></button>
+          {onLightPreview && (
+            <button className={"btn sm" + (lightPreview ? " on" : " ghost")} onClick={() => onLightPreview(!lightPreview)} aria-label={lightPreview ? "Light preview on" : "Light preview"}
+              title="Play small 540p preview copies instead of the full files — smoother on slow computers. Exports always use the originals.">
+              <span className="lbl-short">{lightPreview ? "Light on" : "Light"}</span><span className="lbl">{lightPreview ? "Light preview on" : "Light preview"}</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

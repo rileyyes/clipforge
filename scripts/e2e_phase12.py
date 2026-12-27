@@ -167,7 +167,7 @@ async def main(pid, missing_id):
         await pg.keyboard.press("Shift+ArrowLeft")
         tc = await pg.locator(".transport .tc").inner_text()
         print("Shift+← jumped to", tc)
-        assert tc.startswith("0:06")
+        assert abs(float(tc.split(":")[1]) - ms[1]["t"]) < 0.02, tc
         await pg.keyboard.press("Escape")
         flag = pg.get_by_test_id("user-marker").nth(1)
         fb = await flag.bounding_box()

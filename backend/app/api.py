@@ -905,11 +905,19 @@ def build_routes(svc: Services) -> list[Route]:
         job = same or svc.jobs.submit("copilot_scan", pid, {"want": want})
         return JSONResponse(job.model_dump(), status_code=202)
 
+    class DraftBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        timeline: Optional[Timeline] = None     # an edit that isn't saved (a copilot preview); None = the saved one
+
+    def with_draft(p: Project, timeline: Optional[Timeline]) -> Project:
+        return p if timeline is None else p.model_copy(update={"timeline": timeline})
+
     async def scene_changes(request: Request):
         """Where new scenes start along the timeline (for recordings already scanned)"""
         pid = pid_of(request)
         from . import senses
-        found, todo = senses.known_scenes(load(pid), store.dir(pid))
+        body = await body_model(request, DraftBody) if request.method == "POST" else DraftBody()
+        found, todo = senses.known_scenes(with_draft(load(pid), body.timeline), store.dir(pid))
         return JSONResponse({"scenes": found, "unscanned": todo})
 
     class HighlightBody(BaseModel):
@@ -917,6 +925,7 @@ def build_routes(svc: Services) -> list[Route]:
         target: float = Field(default=30.0, ge=3, le=3600)
         kind: Literal["exciting", "funny", "topic"] = "exciting"
         query: str = Field(default="", max_length=120)
+        timeline: Optional[Timeline] = None
 
     async def highlights(request: Request):
         """The best stretches of the edit: exciting, funny, or about a topic"""
@@ -924,7 +933,7 @@ def build_routes(svc: Services) -> list[Route]:
         body = await body_model(request, HighlightBody)
         from starlette.concurrency import run_in_threadpool
         from . import senses
-        p = load(pid)
+        p = with_draft(load(pid), body.timeline)
         try:
             res = await run_in_threadpool(lambda: senses.highlights(p, S, store.dir(pid), target=body.target, kind=body.kind, query=body.query))
         except ff.FFmpegError as exc:
@@ -1798,7 +1807,11 @@ def build_routes(svc: Services) -> list[Route]:
         "add a marker \"NAME\" at M:SS | add a bar chart at M:SS | add a percent ring at M:SS | add a list at M:SS | "
         "add a progress bar | add a quote card at M:SS | add an end screen | add a subscribe button at M:SS | add a timer at M:SS | "
         "music to N% | voice to N% | sound effects to N% | mute <music|voice|A1|A2> | unmute ... | solo ... | unsolo ... | "
-        "blend <screen|multiply|overlay|soft light|add|lighten|darken|difference|normal> | undo. "
+        "blend <screen|multiply|overlay|soft light|add|lighten|darken|difference|normal> | undo | "
+        "remove silence | remove filler words | make a N second highlight reel | make a N second highlight reel about TOPIC | "
+        "find the best moments | find the funny moments | find moments about TOPIC | find scene changes | split at scene changes | "
+        "add captions | turn off captions | improve audio | fix colours | add zooms | add sound effects | "
+        "add <chill|calm|warm|upbeat|funny|retro|hype|cool|epic|tense> music | smooth jump cuts | make it more engaging. "
         "'here' means the playhead. If the request can't be done with these, return no lines. "
         'Reply ONLY with JSON: {"lines": ["...", "..."]}')
 
@@ -2645,7 +2658,7 @@ def build_routes(svc: Services) -> list[Route]:
         Route("/api/music/{tid}.flac", music_file, methods=["GET"]),
         Route(P + "/music/use", music_use, methods=["POST"]),
         Route(P + "/copilot/scan", copilot_scan, methods=["POST"]),
-        Route(P + "/scenes", scene_changes, methods=["GET"]),
+        Route(P + "/scenes", scene_changes, methods=["GET", "POST"]),
         Route(P + "/highlights", highlights, methods=["POST"]),
         Route(P + "/topics", video_topics, methods=["GET"]),
         Route(P + "/laughs", laughter, methods=["GET"]),

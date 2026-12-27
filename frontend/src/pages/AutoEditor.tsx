@@ -82,7 +82,7 @@ function ProjectPicker() {
 function Strip({ plan, active, onPick }: { plan: Plan; active: number | null; onPick: (b: Beat) => void }) {
   const d = plan.source_duration || 1;
   return (
-    <div style={{ position: "relative", height: 46, background: "var(--bg)", borderRadius: 6, border: "1px solid var(--line)", overflow: "hidden" }}
+    <div style={{ position: "relative", height: 46, background: "var(--bg)", borderRadius: 3, border: "1px solid var(--line)", overflow: "hidden" }}
       title="Whole recording. Coloured blocks are kept moments (taller = higher score); grey were left out.">
       {plan.beats.map((b) => (
         <div key={b.id} onClick={() => onPick(b)} style={{
@@ -249,7 +249,7 @@ function Workspace({ projectId }: { projectId: string }) {
             {media && (
               <>
                 <video ref={videoRef} src={mediaUrl(projectId, media.id)} controls preload="metadata" onTimeUpdate={onTime}
-                  style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 8 }} />
+                  style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 3 }} />
                 <div className="muted" style={{ fontSize: 12 }}>
                   {media.original_name} · {fmtTime(media.duration, false)}
                   {media.has_video && ` · ${media.width}×${media.height} · ${media.fps ? Math.round(media.fps * 100) / 100 : "?"} fps`}
@@ -280,7 +280,7 @@ function Workspace({ projectId }: { projectId: string }) {
             <div className="card grid" style={{ gap: 12 }}>
               <h3 style={{ margin: 0 }}>2 · Settings</h3>
               {transcriptError && (
-                <div className="banner" style={{ borderRadius: 8, fontSize: 12 }} data-testid="transcript-error">
+                <div className="banner" style={{ borderRadius: 3, fontSize: 12 }} data-testid="transcript-error">
                   <Icon name="warn" size={13} />
                   <span>Speech transcription didn't work, so this edit uses sound and picture only (bleeps/captions need it).
                     Reason: <span className="mono">{transcriptError}</span> — press Re-analyse to try again.</span>
@@ -400,13 +400,13 @@ function Workspace({ projectId }: { projectId: string }) {
               <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
                 {[["Original", plan.source_duration], ["Usable (no dead air)", plan.usable_duration],
                   ["Target", plan.target_duration], ["Your video", plan.output_duration]].map(([l, v]) => (
-                  <div key={l as string} style={{ background: "var(--panel-2)", borderRadius: 8, padding: "8px 10px" }}>
+                  <div key={l as string} style={{ background: "var(--panel-2)", borderRadius: 3, padding: "8px 10px" }}>
                     <div className="muted" style={{ fontSize: 11 }}>{l}</div>
                     <div className="mono" style={{ fontSize: 17, fontWeight: 600, color: l === "Your video" ? "var(--accent-2)" : undefined }}>{fmtTime(Math.round(v as number), false)}</div>
                   </div>
                 ))}
               </div>
-              {plan.warnings.map((w) => <div key={w} className="banner" style={{ borderRadius: 8, border: "1px solid rgba(242,184,75,.4)" }}><Icon name="warn" size={14} />{w}</div>)}
+              {plan.warnings.map((w) => <div key={w} className="banner" style={{ borderRadius: 3, border: "1px solid rgba(242,184,75,.4)" }}><Icon name="warn" size={14} />{w}</div>)}
               <Strip plan={plan} active={active} onPick={(b) => { setActive(b.id); playRange(b.start, b.end); }} />
               <div className="row">
                 <button className="btn" disabled={!plan.segments.length} onClick={playRoughCut}><Icon name="play" size={14} />Play rough cut</button>
@@ -416,7 +416,7 @@ function Workspace({ projectId }: { projectId: string }) {
                   <option value="all">All moments</option><option value="kept">Kept</option><option value="dropped">Left out</option>
                 </select>
               </div>
-              <div style={{ maxHeight: 460, overflow: "auto", border: "1px solid var(--line)", borderRadius: 8 }}>
+              <div style={{ maxHeight: 460, overflow: "auto", border: "1px solid var(--line)", borderRadius: 3 }}>
                 {shown.slice(0, 600).map((b) => {
                   const ov = overrideOf(b.id);
                   return (

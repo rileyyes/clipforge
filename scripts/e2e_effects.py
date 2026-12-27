@@ -100,7 +100,7 @@ async def main(pid):
         await pg.wait_for_timeout(200)
         assert await pg.get_by_label("Burn animated captions into the export").is_checked(), "redo captions"
         await pg.get_by_text("All changes saved").wait_for(timeout=10000)
-        markers = await pg.locator(".ruler div[title]").count()
+        markers = await pg.get_by_test_id("ov-effect").count()
         print("timeline markers:", markers)
         assert markers >= 2
         await pg.screenshot(path=str(TMP / "effects.png"))

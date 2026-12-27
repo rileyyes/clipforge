@@ -103,7 +103,7 @@ async def main(pid):
         await open_editor()
         side0 = await width(".pane.side")
         print("tool panel at 1280x720:", side0)
-        assert 270 <= side0 <= 290, side0
+        assert 330 <= side0 <= 342, side0
         # ---- drag the tool panel wider
         sp = pg.get_by_label("Resize the tool panel")
         bb = await sp.bounding_box()
@@ -202,7 +202,7 @@ async def main(pid):
         await open_editor()
         assert await pg.evaluate("document.documentElement.dataset.theme") == "light"
         bg = await pg.locator(".pane.side").evaluate("e => getComputedStyle(e).backgroundColor")
-        assert bg == "rgb(255, 255, 255)", bg
+        assert bg == "rgb(243, 242, 240)", bg
         await pg.screenshot(path=str(TMP / "light.png"))
         await pg.get_by_role("button", name="Switch to the dark theme").click()
         await no_overflow("1280x720")

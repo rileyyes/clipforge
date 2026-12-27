@@ -2,7 +2,8 @@ import React, { useMemo, useRef, useState } from "react";
 import { fmtTime, uploadMedia } from "../api";
 import { parseTime } from "../timeline/effects";
 import { addMusic, deleteClips, musicItems, MUSIC_DEFAULTS, setMusicVolume, videoEnd, type MusicOptions, type OpResult } from "../timeline/ops";
-import type { AudioSettings, MediaMap, Timeline } from "../timeline/types";
+import type { AudioSettings, MediaAsset, MediaMap, Timeline } from "../timeline/types";
+import BuiltinMusic from "./BuiltinMusic";
 import { Icon, useToast } from "./ui";
 
 const SONG_TYPES = ".mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.mkv,.webm";
@@ -11,7 +12,7 @@ const SONG_TYPES = ".mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.mp4,.mov,.mkv,.webm";
 export default function MusicSection({ projectId, timeline, media, playhead, seek, commit, audio, setAudio, onImported }: {
   projectId: string; timeline: Timeline; media: MediaMap; playhead: number; seek: (t: number) => void;
   commit: (r: OpResult, label: string, coalesce?: boolean) => boolean;
-  audio: AudioSettings; setAudio: (a: AudioSettings, label: string) => void; onImported: () => void;
+  audio: AudioSettings; setAudio: (a: AudioSettings, label: string) => void; onImported: () => void | Promise<unknown>;
 }) {
   const toast = useToast();
   const end = videoEnd(timeline);
@@ -19,7 +20,8 @@ export default function MusicSection({ projectId, timeline, media, playhead, see
   const songs = useMemo(() => Object.values(media).filter((m) => m.has_audio)
     .sort((a, b) => (a.kind === b.kind ? a.original_name.localeCompare(b.original_name) : a.kind === "audio" ? -1 : 1)), [media]);
   const [songId, setSongId] = useState<string>("");
-  const song = media[songId] ?? songs.find((m) => m.kind === "audio") ?? null;
+  const songOf = media[songId] ?? songs.find((m) => m.kind === "audio") ?? null;
+  const song = songOf;
   const [from, setFrom] = useState("0:00.00");
   const [to, setTo] = useState<string | null>(null);   // null = end of the video
   const [o, setO] = useState<MusicOptions>({ ...MUSIC_DEFAULTS, crossfade: 1 });
@@ -33,10 +35,11 @@ export default function MusicSection({ projectId, timeline, media, playhead, see
 
   const toText = to ?? fmtTime(end);
   const fromT = parseTime(from), toT = parseTime(toText);
-  const add = async () => {
+  const add = async (own?: MediaAsset, ownBeats?: number[]) => {
+    const song = own ?? songOf;
     if (!song) return toast("Pick a song first (or import one)", true);
     if (fromT === null || toT === null) return toast("Type the times like 0:12 or 12.5", true);
-    let beats = beatsOf.current[song.id];
+    let beats = ownBeats ?? beatsOf.current[song.id];
     if (o.crossfade && !beats && song.duration < toT - fromT) {  // loops line up on whole bars when we know the beat
       try {
         const res = await fetch(`/api/projects/${projectId}/beats`, { method: "POST", headers: { "X-RJClip": "1", "Content-Type": "application/json" }, body: JSON.stringify({ media_id: song.id }) });
@@ -60,11 +63,11 @@ export default function MusicSection({ projectId, timeline, media, playhead, see
     finally { setUploading(null); }
   };
 
-  return (
+  return (<>
     <div className="insp-section" style={{ marginBottom: 0, display: "grid", gap: 8, gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0 }} data-testid="music-section">
       <h3 style={{ margin: 0 }}>Background music</h3>
-      <div className="dim" style={{ fontSize: 11 }}>Put your own song under the video for a stretch of time. It loops if the song is shorter and
-        goes quieter while you talk. Use music you have the rights to — YouTube can flag copyrighted songs.</div>
+      <div className="dim" style={{ fontSize: 11 }}>Put a song under the video for a stretch of time. It loops if it's too short and gets quieter while
+        you talk. Using your own? Make sure you have the rights: YouTube can flag copyrighted songs.</div>
       <div className="row" style={{ gap: 6 }}>
         <select aria-label="Song" value={song?.id ?? ""} onChange={(e) => setSongId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
           {!songs.length && <option value="">No songs yet — import one</option>}
@@ -106,7 +109,7 @@ export default function MusicSection({ projectId, timeline, media, playhead, see
         <label className="row" style={{ fontSize: 12, alignSelf: "end" }} title="Loops overlap and fade into each other, starting on the beat and lasting whole bars (uses a second music track)">
           <input type="checkbox" aria-label="Smooth loops" checked={!!o.crossfade} disabled={!o.loop} onChange={(e) => setO({ ...o, crossfade: e.target.checked ? 1 : 0 })} />Smooth loops</label>
       </div>
-      <button className="btn primary" disabled={!song} onClick={add}><Icon name="music" size={14} />Add music</button>
+      <button className="btn primary" disabled={!song} onClick={() => add()}><Icon name="music" size={14} />Add music</button>
       <div className="insp-section" style={{ margin: 0, padding: 0, border: 0, display: "grid", gap: 6 }}>
         <button className="btn sm" disabled={planning} title="Splits your video into calm and lively parts (or uses your markers) and picks one of your songs for each"
           onClick={async () => {
@@ -175,5 +178,6 @@ export default function MusicSection({ projectId, timeline, media, playhead, see
         })}
       </div>
     </div>
-  );
+    <BuiltinMusic projectId={projectId} onUse={async (m, beats) => { beatsOf.current[m.id] = beats; await onImported(); setSongId(m.id); await add(m, beats); }} />
+  </>);
 }

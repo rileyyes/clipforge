@@ -141,7 +141,7 @@ export default function MulticamPanel({ projectId, timeline, media, selection, c
       {running && <JobRow job={running} onChange={onJobs} />}
       {share && mc && <div className="dim" style={{ fontSize: 11 }} data-testid="multicam-share">
         {share.map((s, i) => `${camLabel(mc, i)} ${Math.round(s * 100)}%`).join(" · ")}</div>}
-      {lowConf.length > 0 && <div className="chip warn" style={{ whiteSpace: "normal", height: "auto", lineHeight: 1.35, padding: "3px 8px", fontSize: 11, borderRadius: 8 }}>
+      {lowConf.length > 0 && <div className="chip warn" style={{ whiteSpace: "normal", height: "auto", lineHeight: 1.35, padding: "3px 8px", fontSize: 11, borderRadius: 3 }}>
         The sound didn't match clearly for {lowConf.join(", ")}: check that shot lines up (lips with voice). Click a camera's shots below to swap them by hand.</div>}
       {mc && (
         <div style={{ display: "grid", gap: 4 }} data-testid="multicam-pick">
