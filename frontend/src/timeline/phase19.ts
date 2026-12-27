@@ -159,6 +159,7 @@ export function changeMoments(tl: Timeline, effects: Effect[], motion?: { step: 
     });
   }
   for (const t of tl.titles ?? []) events.push(t.start);
+  for (const o of tl.overlays ?? []) events.push(o.start, o.start + o.duration);   // Phase 24: pictures coming and going
   for (const e of effects) {
     if (!e.enabled || !["zoom", "shake", "flash", "text", "image"].includes(e.kind)) continue;
     for (const w of effectWindows(tl, e, "video")) events.push(w.start);

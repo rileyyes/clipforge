@@ -2150,13 +2150,30 @@ def build_routes(svc: Services) -> list[Route]:
         aid = new_id()
         ok, buf = cv2.imencode(".png", img)
         (d / f"{aid}.png").write_bytes(buf.tobytes())
-        return JSONResponse({"id": aid, "width": int(img.shape[1]), "height": int(img.shape[0])}, status_code=201)
+        from starlette.concurrency import run_in_threadpool
+        from . import fximages
+        anim = await run_in_threadpool(fximages.store_animation, data, d, aid)
+        return JSONResponse({"id": aid, "width": int(img.shape[1]), "height": int(img.shape[0]), "animation": anim}, status_code=201)
 
     async def list_fx_images(request: Request):
         pid = pid_of(request)
         load(pid)
         d = store.dir(pid) / "fx"
-        return JSONResponse({"images": [f.stem for f in sorted(d.glob("*.png"))] if d.exists() else []})
+        from . import fximages
+        ids = [f.stem for f in sorted(d.glob("*.png"), key=lambda f: (f.stat().st_mtime, f.stem))] if d.exists() else []
+        return JSONResponse({"images": ids, "animations": {i: m for i in ids if (m := fximages.meta(d, i))}})
+
+    async def fx_image_sheet(request: Request):
+        """Every frame of an animated picture on one sheet (for the preview)."""
+        pid = pid_of(request)
+        load(pid)
+        try:
+            path = safe_join(store.dir(pid), "fx", "anim", validate_id(request.path_params["aid"]) + ".webp")
+        except PathSecurityError:
+            return err(404, "not found")
+        if not path.is_file():
+            return err(404, "not found")
+        return FileResponse(path, media_type="image/webp")
 
     async def fx_image(request: Request):
         pid = pid_of(request)
@@ -2547,6 +2564,7 @@ def build_routes(svc: Services) -> list[Route]:
         Route(P + "/fx/sounds/{sid}", project_sound_file),
         Route(P + "/fx/images", list_fx_images),
         Route(P + "/fx/images", upload_fx_image, methods=["POST"]),
+        Route(P + "/fx/images/{aid}/sheet", fx_image_sheet),
         Route(P + "/fx/images/{aid}", fx_image),
         Route("/api/sounds/{name}.wav", sound_preview),
         Route("/api/jobs", list_jobs),

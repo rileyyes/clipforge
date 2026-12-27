@@ -32,7 +32,7 @@ from .jobs import JobContext
 from .schema import Clip, MediaAsset, OutputSettings, Project, Track
 from . import effects as fx
 from .effects import boosts_for_clip, mutes_for_clip
-from . import look, imageov
+from . import fximages, imageov, look
 from . import facecam, matte
 from . import titles as titles_mod
 from . import blur as blur_mod
@@ -576,8 +576,13 @@ def render_project(ctx: JobContext, settings: Settings, project: Project,
                             missing_sounds += 1
                             continue
                     events.append((a, n, e.sound, e.volume, path))
+        for t0, secs, sound, vol in imageov.sound_events(project.timeline.overlays):   # Phase 24
+            a = int(round(t0 * AUDIO_RATE))
+            n = min(int(secs * AUDIO_RATE), plan.total_samples - a)
+            if n > 32:
+                events.append((a, n, sound, vol, None))
         lanes: list[list[tuple]] = []
-        for ev in sorted(events):
+        for ev in sorted(events, key=lambda ev: ev[:4]):
             lane = next((l for l in lanes if l[-1][0] + l[-1][1] <= ev[0]), None)
             if lane is None:
                 lanes.append([ev])
@@ -876,6 +881,7 @@ def _video_effects(project: Project, project_dir: Path, plan: "RenderPlan", out:
     pops = sorted(wins["text"] + wins["image"], key=lambda x: x[0])
     for i, (a, b, e) in enumerate(pops):
         png = work / f"pop{tag}_{i:04d}.png"
+        anim = None
         try:
             if e.kind == "text":
                 pw, ph = fx.text_png(e.text or "", max(12, int(H * e.size)), e.color, png)
@@ -884,13 +890,17 @@ def _video_effects(project: Project, project_dir: Path, plan: "RenderPlan", out:
                 if not src.exists():
                     continue
                 pw, ph = fx.image_png(src, max(16, int(W * e.size * 2.5)), png)
+                anim = fximages.animation(project_dir / "fx", e.asset or "")   # Phase 24: GIF pop-ups play
         except Exception:  # noqa: BLE001 - a broken pop-up must not kill the export
             continue
         dur = max(0.1, b - a)
         px = int(min(max(0, W * e.x - pw / 2), max(0, W - pw)))
         py = int(min(max(0, H * e.y - ph / 2), max(0, H - ph)))
-        more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(png)]
-        g.append(f"[{k}:v]format=rgba,fade=t=in:st=0:d=0.08:alpha=1,"
+        if anim is not None:
+            more += ["-ignore_loop", "0", "-t", f"{dur:.3f}", "-i", str(anim)]
+        else:
+            more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(png)]
+        g.append(f"[{k}:v]{f'fps={F},scale={pw}:{ph}:flags=lanczos,' if anim is not None else ''}format=rgba,fade=t=in:st=0:d=0.08:alpha=1,"
                  f"fade=t=out:st={max(0.0, dur - 0.12):.3f}:d=0.12:alpha=1,"
                  f"setpts=PTS-STARTPTS+{a:.4f}/TB[p{i}]")
         g.append(f"[{last}][p{i}]overlay=x={px}:y={py}:eof_action=pass[po{i}]")

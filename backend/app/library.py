@@ -179,6 +179,8 @@ class Library:
         if not ok:
             raise LibraryError("couldn't encode the image")
         (self._dir("image") / f"{iid}.png").write_bytes(buf.tobytes())
+        from . import fximages
+        fximages.store_animation(data, self._dir("image"), iid)
         item = LibraryItem(id=iid, kind="image", name=clean_name(name, "My image"),
                            width=int(img.shape[1]), height=int(img.shape[0]))
         self._save_meta(item)
@@ -203,6 +205,9 @@ class Library:
     def delete(self, kind: str, item_id: str) -> None:
         self.file(kind, item_id).unlink()
         (self._dir(kind) / f"{validate_id(item_id)}.json").unlink(missing_ok=True)
+        if kind == "image":
+            for ext in ("png", "webp", "json"):
+                (self._dir(kind) / "anim" / f"{validate_id(item_id)}.{ext}").unlink(missing_ok=True)
 
     def copy_into_project(self, kind: str, item_id: str, project_dir: Path) -> Path:
         """Copy an item into a project (idempotent: same id, same file)."""
@@ -212,6 +217,9 @@ class Library:
         dest = dest_dir / src.name
         if not dest.exists():
             shutil.copyfile(src, dest)
+            if kind == "image":
+                from . import fximages
+                fximages.copy(self._dir("image"), dest_dir, item_id)
         return dest
 
 

@@ -173,7 +173,11 @@ jobs:
         run: |
           python -m pip install pip-audit
           set +e
-          pip-audit -r backend/requirements.txt -r backend/requirements-ai.txt --progress-spinner off 2>&1 | tee audit-py.log
+          # CVE-2026-137940 (Pillow <= 13.0.0): a crash in ImageMath division. RJClip never uses ImageMath
+          # (checked here), and there was no fixed release to install on 2026-12-27. Remove this
+          # exception once Pillow 13.1 is out.
+          if grep -rn "ImageMath" backend/app; then echo "::error title=pip-audit::ImageMath is used: drop the CVE-2026-137940 exception"; exit 1; fi
+          pip-audit -r backend/requirements.txt -r backend/requirements-ai.txt --progress-spinner off --ignore-vuln CVE-2026-137940 2>&1 | tee audit-py.log
           code=${PIPESTATUS[0]}
           grep -E "^[A-Za-z0-9_.-]+ +[0-9]" audit-py.log | head -30 | sed 's/^/::error title=pip-audit::/'
           exit $code

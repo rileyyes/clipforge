@@ -7,6 +7,7 @@ import FaceCamPanel from "../components/FaceCamPanel";
 import ScriptPanel from "../components/ScriptPanel";
 import TitlesPanel from "../components/TitlesPanel";
 import PictureOverlayPanel from "../components/PictureOverlayPanel";
+import { setOverlayKey, updateOverlay } from "../timeline/imageov";
 import { NameTagsPanel } from "../components/NameTagsPanel";
 import BlurPanel from "../components/BlurPanel";
 import BeatPanel from "../components/BeatPanel";
@@ -317,7 +318,11 @@ export default function Editor({ projectId }: { projectId: string }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {   // Phase 22: find a tool
         e.preventDefault(); setShowSearch(true); return;
       }
-      if (el.closest("input, select, textarea")) return;
+      const field = el.closest("input, select, textarea, [contenteditable]") as HTMLInputElement | null;
+      // typing in a box keeps its keys; a ticked checkbox or a moved slider doesn't swallow Ctrl+Z, S, M…
+      const control = field?.tagName === "INPUT" && ["checkbox", "radio", "range", "color", "button"].includes(field.type);
+      if (field && !control) return;
+      if (control && !(e.ctrlKey || e.metaKey) && [" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (titleDraw && (k === "enter" || k === "escape")) {   // finishing / cancelling drawing on the preview
@@ -551,6 +556,22 @@ export default function Editor({ projectId }: { projectId: string }) {
           captions={captionPreview}
           watermark={project?.watermark ?? null}
           titleSel={rightTab === "text" ? overlaySel : null}
+          pictureSel={rightTab === "text" ? overlaySel : null}
+          onPicture={(id, ch) => {
+            if (overlaySel !== id) setOverlaySel(id);
+            if (rightTab !== "text") setRightTab("text");
+            if (!ch) { setPlaying(false); return; }
+            const cur = latest.current.timeline!.overlays!.find((o) => o.id === id);
+            if (!cur) return;
+            const u = Math.max(0, Math.min(cur.duration, playhead - cur.start));
+            let tl = latest.current.timeline!, bad: string | undefined;
+            for (const [k, v] of Object.entries(ch) as [string, number][]) {
+              // a keyframed property gets a key here; anything else just changes
+              const r = k !== "size" && cur.keyframes[k as "x"]?.length ? setOverlayKey(tl, id, k as "x", u, v) : updateOverlay(tl, id, { [k]: v });
+              if (r.error !== undefined) bad = r.error; else tl = r.timeline;
+            }
+            commit(bad ? { error: bad } : { timeline: tl }, "size" in ch ? "Resize picture" : "rotation" in ch ? "Turn picture" : "Move picture", true);
+          }}
           onTitleMove={(id, x, y, done) => {
             const r = updateTitle(timeline, id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
             void done;
@@ -593,7 +614,8 @@ export default function Editor({ projectId }: { projectId: string }) {
               top={<BrandApply projectId={projectId} timeline={timeline} captions={captions!} watermarkOn={!!project?.watermark}
                 commit={commit} setCaptions={(c, label) => setFx(effects, c, label)}
                 onWatermark={() => { reloadMedia(); }} onMediaAdded={async () => { await reloadMedia(); refreshJobs(); }} />}
-              bottom={<><PictureOverlayPanel projectId={projectId} timeline={timeline} playhead={playhead} commit={commit} /><NameTagsPanel timeline={timeline} commit={commit} /></>} />
+              bottom={<><PictureOverlayPanel projectId={projectId} timeline={timeline} playhead={playhead} commit={commit} seek={(t) => { setPlaying(false); seek(t); }}
+                sel={overlaySel} setSel={setOverlaySel} /><NameTagsPanel timeline={timeline} commit={commit} /></>} />
           ) : rightTab === "script" ? (
             <ScriptPanel timeline={timeline} playhead={playhead} playing={playing} byMedia={byMedia} onFixWord={fixWord}
               seek={(t) => { setPlaying(false); seek(t); }} openEffects={() => setRightTab("fx")}

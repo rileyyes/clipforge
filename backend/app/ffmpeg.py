@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from functools import lru_cache
 import threading
 import time
 from dataclasses import dataclass
@@ -163,6 +164,44 @@ def run_ffmpeg(
     cwd: Optional[Path] = None,
 ) -> None:
     """Run ffmpeg with measured progress (fraction of expected output time)."""
+    args, script = _spill_graph(ffmpeg_bin, args)
+    try:
+        _run_ffmpeg(ffmpeg_bin, args, expected_duration, on_progress, cancel_event, timeout, cwd)
+    finally:
+        if script:
+            script.unlink(missing_ok=True)
+
+
+GRAPH_ARG_LIMIT = 7000   # Windows refuses command lines over 32k characters
+
+
+def _spill_graph(ffmpeg_bin: str, args: list[str]) -> tuple[list[str], Optional[Path]]:
+    """A very long filter graph goes to FFmpeg in a file instead of on the command line."""
+    if "-filter_complex" not in args:
+        return args, None
+    i = args.index("-filter_complex")
+    if len(args[i + 1]) <= GRAPH_ARG_LIMIT:
+        return args, None
+    import os
+    import re
+    import tempfile
+    fd, name = tempfile.mkstemp(prefix="rjclip-graph-", suffix=".txt")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(args[i + 1])
+    # FFmpeg 7 replaced -filter_complex_script with "-/filter_complex"; 8 removed the old name.
+    # Builds without a plain version number (git snapshots) are recent.
+    m = re.match(r"ffmpeg version n?(\d+)\.", _version(ffmpeg_bin))
+    opt = "-filter_complex_script" if m and int(m.group(1)) < 7 else "-/filter_complex"
+    return [*args[:i], opt, name, *args[i + 2:]], Path(name)
+
+
+@lru_cache(maxsize=8)
+def _version(ffmpeg_bin: str) -> str:
+    return ffmpeg_version(ffmpeg_bin)
+
+
+def _run_ffmpeg(ffmpeg_bin: str, args: list[str], expected_duration: Optional[float], on_progress: Optional[ProgressFn],
+                cancel_event: Optional[threading.Event], timeout: Optional[float], cwd: Optional[Path]) -> None:
     cmd = [ffmpeg_bin, "-hide_banner", "-nostdin", "-y", "-v", "error",
            "-progress", "pipe:1", "-nostats"] + args
     try:

@@ -502,3 +502,56 @@ body.resizing video { pointer-events: none; }
 .side-tab.attn::after { content: ""; position: absolute; top: 5px; right: calc(50% - 13px); width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
   box-shadow: 0 0 0 2px var(--panel); animation: attn-pop .3s ease-out; }
 @keyframes attn-pop { from { transform: scale(0); } to { transform: scale(1); } }
+
+/* ---- Phase 24: pictures — tiles, keyframe rows, curve editor, handles on the preview */
+.sub-card { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); padding: 10px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; }
+label.check { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.note-err { color: var(--err); font-size: 12px; }
+.pic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 5px; max-height: 172px; overflow: auto; }
+.pic-tile { position: relative; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--line-2); border-radius: 3px; overflow: hidden; cursor: pointer; color: var(--muted);
+  background: repeating-conic-gradient(var(--panel-3) 0 25%, var(--panel-2) 0 50%) 0 0 / 12px 12px; }
+.pic-tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pic-tile:hover { border-color: var(--muted); }
+.pic-tile.on { outline: 2px solid var(--accent); outline-offset: -1px; }
+.pic-tile.add { display: grid; place-content: center; justify-items: center; gap: 3px; font-size: 10.5px; background: none; border-style: dashed; }
+.pic-tile.add:hover { color: var(--text); }
+.pic-badge { position: absolute; right: 3px; bottom: 3px; font-size: 8.5px; font-weight: 700; letter-spacing: .04em; padding: 0 3px; border-radius: 2px; background: rgba(0,0,0,.75); color: #fff; }
+.pic-list { display: grid; gap: 1px; }
+.pic-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-left: 2px solid transparent; background: none; cursor: pointer; font-size: 12px; text-align: left; min-width: 0; }
+.pic-row img { width: 30px; height: 20px; object-fit: contain; flex: none; background: #000; border-radius: 2px; }
+.pic-row .mono { font-size: 10.5px; white-space: nowrap; }
+.pic-row:hover { background: var(--panel-3); }
+.pic-row.on { background: var(--panel-3); border-left-color: var(--accent); }
+.key-row { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 5px 6px; align-items: center; font-size: 12px; }
+.key-row > .key-chips, .key-row > .curve-editor { grid-column: 1 / -1; }
+.key-input { position: relative; display: block; }
+.key-input input { width: 100%; padding-right: 20px !important; }
+.key-input i { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--dim); pointer-events: none; }
+.key-btn .dia { width: 7px; height: 7px; background: currentColor; transform: rotate(45deg); }
+.key-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.key-chips:empty { display: none; }
+.key-chip { display: inline-flex; border: 1px solid var(--line-2); border-radius: 3px; overflow: hidden; font-size: 11px; background: var(--panel); }
+.key-chip.on { border-color: var(--accent); }
+.key-chip button { border: 0; background: none; padding: 2px 6px; cursor: pointer; }
+.key-chip button + button { padding: 2px 5px; color: var(--dim); border-left: 1px solid var(--line); }
+.key-chip button:hover { background: var(--panel-3); color: var(--text); }
+.curve-editor { display: grid; gap: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+.curve-feels { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 4px; }
+.curve-feel { display: grid; justify-items: center; gap: 1px; padding: 4px 2px; border: 1px solid transparent; border-radius: 3px; background: none; cursor: pointer; font-size: 10px; color: var(--muted); }
+.curve-feel path { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.curve-feel:hover { background: var(--panel-3); color: var(--text); }
+.curve-feel.on { border-color: var(--accent); color: var(--text); }
+.curve-graph { width: 100%; max-width: 190px; justify-self: center; touch-action: none; overflow: visible; }
+.curve-graph .frame { fill: var(--panel-2); stroke: var(--line-2); }
+.curve-graph .arm { stroke: var(--muted); stroke-dasharray: 2 2; }
+.curve-graph .line { fill: none; stroke: var(--text); stroke-width: 2; }
+.curve-graph .grip { fill: var(--accent); stroke: var(--bg); stroke-width: 2; cursor: grab; }
+.curve-graph .grip:focus-visible { outline: none; stroke: var(--text); }
+.pic-stage { position: absolute; touch-action: none; cursor: move; }
+.pic-stage:hover { outline: 1px dashed rgba(255,255,255,.55); }
+.pic-stage.on { outline: 1.5px solid var(--accent); }
+.pic-grip { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid var(--accent); }
+.pic-grip.size { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.pic-grip.turn { left: 50%; top: -26px; margin-left: -6px; border-radius: 50%; cursor: grab; }
+.screen .overlay-msg { pointer-events: none; }
+.insp-grid input[type=range], .field input[type=range] { width: 100%; min-width: 0; margin: 0; }

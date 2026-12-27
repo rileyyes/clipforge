@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import CurveEditor from "./CurveEditor";
 import { fmtTime } from "../api";
 import { clipDuration, clipEnd, findClip, type ClipPatch } from "../timeline/ops";
 import { keyframeNear, NO_COLOR, NO_CROP, propAt, removeKeyframe, setKeyframe, sourceAt, staticValue } from "../timeline/keyframes";
@@ -46,10 +47,14 @@ function KfControl({ clip, prop, label, min, max, step, fmt, playhead, seek, pat
       {here && kfs.indexOf(here) < kfs.length - 1 && (
         <div className="row" style={{ gap: 4, fontSize: 11 }}>
           <span className="dim">To next keyframe</span>
-          <select value={here.ease ?? "linear"} onChange={(e) => setKf(kfs.map((k) => (k === here ? { ...k, ease: e.target.value as Keyframe["ease"] } : k)), "Keyframe easing")}>
-            <option value="linear">Linear</option><option value="ease">Ease in/out</option><option value="hold">Hold</option>
+          <select aria-label="Keyframe easing" value={here.ease ?? "linear"} onChange={(e) => setKf(kfs.map((k) => (k === here
+            ? { t: k.t, v: k.v, ease: e.target.value as Keyframe["ease"], ...(e.target.value === "curve" ? { curve: [0.34, 1.56, 0.64, 1] as [number, number, number, number] } : {}) } : k)), "Keyframe easing")}>
+            <option value="linear">Linear</option><option value="ease">Ease in/out</option><option value="hold">Hold</option><option value="curve">Curve…</option>
           </select>
         </div>
+      )}
+      {here && kfs.indexOf(here) < kfs.length - 1 && here.ease === "curve" && (
+        <CurveEditor value={here} onChange={(ease, curve) => setKf(kfs.map((k) => (k === here ? { t: k.t, v: k.v, ease, ...(curve ? { curve } : {}) } : k)), "Motion curve")} />
       )}
       {animated && (
         <div className="row dim" style={{ fontSize: 11, gap: 4 }}>

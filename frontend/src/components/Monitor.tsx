@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { poseAt } from "../timeline/imageov";
+import { usePictures } from "../pictures";
+import AnimatedPicture from "./AnimatedPicture";
 import { effectSoundUrl, fmtTime, mediaUrl } from "../api";
 import { blurAt, clipAt, clipEnd, sourceTimeAt, timelineDuration, transitionAt } from "../timeline/ops";
 import { transitionLook } from "../timeline/transitionCss";
@@ -12,7 +14,7 @@ import { tallyInfo } from "../timeline/phase18";
 import { cssBlend, trackGain } from "../timeline/phase20";
 import CaptionsPreview from "./CaptionsPreview";
 import type { CapChunk } from "../timeline/captions";
-import type { CaptionSettings, Clip, Effect, FaceCam, MediaMap, OutputSettings, Timeline, Track } from "../timeline/types";
+import type { CaptionSettings, Clip, Effect, FaceCam, ImageOverlay, MediaMap, OutputSettings, Timeline, Track } from "../timeline/types";
 import { Icon } from "./ui";
 
 /**
@@ -28,7 +30,9 @@ import { Icon } from "./ui";
  * Preview limitations (export is exact): colour and transitions are CSS look-alikes.
  */
 export default function Monitor({ projectId, timeline, media, output, playhead, setPlayhead, playing, setPlaying, effects = [],
-  lightPreview = false, onLightPreview, facecam = null, drawBox, drawMessage, pickPoints = null, captions = null, titleSel = null, onTitleMove, watermark = null, fxVolume = 1 }: {
+  lightPreview = false, onLightPreview, facecam = null, drawBox, drawMessage, pickPoints = null, captions = null, titleSel = null, onTitleMove, watermark = null, fxVolume = 1, pictureSel = null, onPicture }: {
+  /** Phase 24: pictures can be dragged, resized and turned on the preview */
+  pictureSel?: string | null; onPicture?: (id: string, change: { x?: number; y?: number; size?: number; rotation?: number } | null) => void;
   /** Phase 20 mixer: level of all sound effects and bleeps */
   fxVolume?: number;
   /** burned-in captions to preview (only when they're switched on) */
@@ -91,6 +95,33 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
   const baseTrack = videoTracks.find((t) => !t.hidden)?.id;
   const blendOf = (track: Track, c: Clip | null | undefined): React.CSSProperties =>
     c && track.id !== baseTrack && cssBlend(c.blend) ? { mixBlendMode: cssBlend(c.blend) as React.CSSProperties["mixBlendMode"] } : {};
+  const pics = usePictures(projectId);
+  const grabPicture = (e: React.PointerEvent, o: ImageOverlay, p: { x: number; y: number; scale: number; rotation: number }, mode: "move" | "size" | "turn") => {
+    if (!onPicture || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    onPicture(o.id, null);                              // select it
+    const r = screenRef.current!.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+    const cx = r.left + p.x * r.width, cy = r.top + p.y * r.height;
+    const d0 = Math.hypot(x0 - cx, y0 - cy) || 1, a0 = Math.atan2(y0 - cy, x0 - cx);
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3) return;
+      moved = true;
+      if (mode === "move") {
+        let x = p.x + (ev.clientX - x0) / r.width, y = p.y + (ev.clientY - y0) / r.height;
+        if (!ev.altKey) { if (Math.abs(x - 0.5) < 0.012) x = 0.5; if (Math.abs(y - 0.5) < 0.012) y = 0.5; }   // snaps to the middle
+        onPicture(o.id, { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) });
+      } else if (mode === "size") {
+        onPicture(o.id, { size: Math.min(1, Math.max(0.03, o.size * Math.hypot(ev.clientX - cx, ev.clientY - cy) / d0)) });
+      } else {
+        let deg = p.rotation + (Math.atan2(ev.clientY - cy, ev.clientX - cx) - a0) * 180 / Math.PI;
+        if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
+        onPicture(o.id, { rotation: ((deg + 540) % 360) - 180 });
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", () => window.removeEventListener("pointermove", move), { once: true });
+  };
   const outRefs = useRef<Record<string, HTMLVideoElement | null>>({});
   const hasPicture = layers.some((l) => l.clip);
   const camAsset = facecam ? media[facecam.media_id] : undefined;
@@ -261,6 +292,17 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
         sounds.current.set(e.id, a);
       }
     }
+    // Phase 24: a picture's own sound, once, when the playhead passes its start
+    for (const o of timeline.overlays ?? []) {
+      if (!o.sound || playhead < o.start || playhead > o.start + Math.min(1.5, o.duration)) continue;
+      ids.add(o.id);
+      const url = playing && !played.current.has(o.id) && playhead - o.start < 0.25 ? effectSoundUrl(projectId, o.sound, null) : null;
+      if (!url) continue;
+      const a = new Audio(url);
+      setVolume(a, (o.sound_volume ?? 0.8) * (fxVolume ?? 1));
+      a.play().catch(() => {});
+      sounds.current.set(o.id, a);
+    }
     for (const [id, a] of sounds.current) if (!ids.has(id) || !playing) { if (!a.paused && a.currentTime > 0.05 && !ids.has(id)) a.pause(); sounds.current.delete(id); }
     played.current = ids;
   }, [playhead, playing, timeline, lightPreview, facecam]);
@@ -425,23 +467,31 @@ export default function Monitor({ projectId, timeline, media, output, playhead, 
           })()}
           {captions?.settings.enabled && captions.chunks.length > 0 && <CaptionsPreview chunks={captions.chunks} cs={captions.settings} t={playhead}
             k={scr.w / output.width} W={output.width} H={output.height} ox={0} oy={(scr.h - output.height * (scr.w / output.width)) / 2} />}
-          {active.filter(({ e }) => e.kind === "text" || e.kind === "image").map(({ e }) => (
+          {active.filter(({ e }) => e.kind === "text" || e.kind === "image").map(({ e, w }) => (
             <div key={e.id} style={{ position: "absolute", left: `${e.x * 100}%`, top: `${e.y * 100}%`, transform: "translate(-50%,-50%)", pointerEvents: "none" }}>
               {e.kind === "text" ? (
                 <span style={{ fontFamily: "Impact, 'Arial Black', sans-serif", fontSize: e.size * scr.h, color: e.color, whiteSpace: "nowrap",
                   WebkitTextStroke: "2px #000", textShadow: "0 3px 6px rgba(0,0,0,.6)" }}>{e.text}</span>
-              ) : <img src={`/api/projects/${projectId}/fx/images/${e.asset}`} style={{ width: e.size * 2.5 * scr.w, maxWidth: "none", display: "block" }} />}
+              ) : <AnimatedPicture projectId={projectId} asset={e.asset!} anim={pics.anims[e.asset!]} u={playhead - w.start} style={{ width: e.size * 2.5 * scr.w }} />}
             </div>
           ))}
           {(timeline.overlays ?? []).filter((o) => playhead >= o.start - 0.02 && playhead < o.start + o.duration).map((o) => {   // 20 ms: a seek can land a hair early
-            const p = poseAt(o, Math.max(0, playhead - o.start));   // Phase 23: the same motion rules as the export
+            const u = Math.max(0, playhead - o.start);
+            const p = poseAt(o, u);   // Phase 23: the same motion rules as the export
+            const on = pictureSel === o.id && !!onPicture;
             return (
               <React.Fragment key={o.id}>
                 {o.backdrop && <div data-testid="picture-overlay-backdrop"
                   style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", background: "#000", opacity: p.opacity, pointerEvents: "none" }} />}
-                <img alt="" data-testid="picture-overlay-preview" src={`/api/projects/${projectId}/fx/images/${o.asset}`}
-                  style={{ position: "absolute", left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${o.size * p.scale * 100}%`, maxWidth: "none",
-                    transform: "translate(-50%,-50%)", opacity: p.opacity, pointerEvents: "none", display: "block" }} />
+                <div className={"pic-stage" + (on ? " on" : "")} data-pic={o.id}
+                  onPointerDown={onPicture ? (e) => grabPicture(e, o, p, "move") : undefined}
+                  style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${o.size * p.scale * 100}%`,
+                    transform: `translate(-50%,-50%) rotate(${p.rotation}deg)`, pointerEvents: onPicture ? "auto" : "none" }}>
+                  <AnimatedPicture projectId={projectId} asset={o.asset} anim={o.animate === false ? null : pics.anims[o.asset]} u={u} testid="picture-overlay-preview"
+                    style={{ width: "100%", opacity: p.opacity }} />
+                  {on && <><span className="pic-grip size" data-testid="pic-size" title="Drag to resize" onPointerDown={(e) => grabPicture(e, o, p, "size")} />
+                    <span className="pic-grip turn" data-testid="pic-turn" title="Drag to turn (Shift: 15° steps)" onPointerDown={(e) => grabPicture(e, o, p, "turn")} /></>}
+                </div>
               </React.Fragment>
             );
           })}

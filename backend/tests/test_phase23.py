@@ -46,8 +46,8 @@ def test_overlay_fields_validate():
 
 
 def test_overlay_keyframes_are_checked():
-    with pytest.raises(ValidationError):   # only x, y, scale and opacity can be keyframed here
-        _ov(keyframes={"rotation": [Keyframe(t=0, v=10)]})
+    with pytest.raises(ValidationError):   # a picture has no volume
+        _ov(keyframes={"volume": [Keyframe(t=0, v=1)]})
     with pytest.raises(ValidationError):   # x is a fraction of the frame, so 3 is out of range
         _ov(keyframes={"x": [Keyframe(t=0, v=3)]})
     with pytest.raises(ValidationError):   # out of time order
@@ -71,7 +71,7 @@ def test_static_overlay_stays_put():
     ov = _ov(x=0.3, y=0.6, opacity=0.5)
     for u in (0, 0.7, 2.9):
         p = imageov.pose_at(ov, u)
-        assert p == pytest.approx({"x": 0.3, "y": 0.6, "scale": 1.0, "opacity": 0.5})
+        assert p == pytest.approx({"x": 0.3, "y": 0.6, "scale": 1.0, "opacity": 0.5, "rotation": 0.0})
 
 
 def test_slide_enters_from_the_left_and_settles():
@@ -240,7 +240,7 @@ def test_pose_vectors_match_the_recorded_values():
         ov = ImageOverlay.model_validate({**case["overlay"], "id": new_id(), "asset": new_id()})
         for pt in case["points"]:
             got = imageov.pose_at(ov, pt["u"])
-            for k in ("x", "y", "scale", "opacity"):
+            for k in ("x", "y", "scale", "opacity", "rotation"):
                 assert got[k] == pytest.approx(pt[k], abs=1e-6), (case["overlay"]["preset"], pt["u"], k)
 
 

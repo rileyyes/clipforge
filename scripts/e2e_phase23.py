@@ -127,7 +127,7 @@ async def main(pid, pic):
         await pg.get_by_test_id("picture-overlay-preview").first.wait_for()
 
         # ---- zoom in: the preview picture grows
-        await panel.get_by_label("Motion").select_option("zoom")
+        await panel.get_by_label("Motion", exact=True).select_option("zoom")
         await saved()
         assert overlays()[0]["preset"] == "zoom"
         await seek(1.0 + 0.1)
@@ -137,13 +137,13 @@ async def main(pid, pic):
         assert big["width"] > small["width"] * 1.15, (small, big)
 
         # ---- keyframes: Across at the start, then at 2 s into the picture
-        await panel.get_by_label("Motion").select_option("none")
+        await panel.get_by_label("Motion", exact=True).select_option("none")
         await saved()
         await seek(1.0 + 0.0)
         await panel.get_by_test_id("key-x").click()
         await saved()
         await seek(1.0 + 2.0)
-        await panel.get_by_label("Across value at playhead").fill("0.9")
+        await panel.get_by_label("Across value at playhead").fill("90")
         await panel.get_by_label("Across value at playhead").press("Enter")
         await saved()
         xs = overlays()[0]["keyframes"]["x"]
@@ -169,10 +169,10 @@ async def main(pid, pic):
         # ---- upload a JPEG straight from the panel: it's added to the picker and selected
         jpg = TMP / "cover.jpg"
         Image.new("RGB", (240, 160), (250, 40, 40)).save(jpg)
-        before = await panel.get_by_label("Picture to add").locator("option").count()
+        before = await panel.get_by_test_id("pic-tile").count()
         await panel.get_by_test_id("overlay-file").set_input_files(str(jpg))
-        await pg.wait_for_function("(n) => document.querySelectorAll('[aria-label=\"Picture to add\"] option').length > n", arg=before)
-        red = await panel.get_by_label("Picture to add").input_value()
+        await pg.wait_for_function("(n) => document.querySelectorAll('[data-testid=pic-tile]').length > n", arg=before)
+        red = await panel.locator("[data-testid=pic-tile][aria-selected=true]").get_attribute("data-id")
         assert red != pic, "the uploaded picture should be selected"
         # a file that isn't a picture says so and adds nothing
         bad = TMP / "notes.png"
@@ -182,13 +182,17 @@ async def main(pid, pic):
         await pg.wait_for_timeout(200)
         errs[:] = [e for e in errs if "415" not in e]        # that refusal is expected
 
-        # ---- intro card: the uploaded picture on black at 5 s, fading in and out
+        # ---- intro card: the uploaded picture on black at 5 s, with a sound, holding the video back 3 s
         await seek(5.0)
+        await panel.get_by_test_id("intro-open").click()
+        await panel.get_by_label("Intro sound").select_option("impact")
         await panel.get_by_test_id("intro-add").click()
         await saved()
         card = [o for o in overlays() if o["asset"] == red]
-        assert len(card) == 1 and card[0]["backdrop"], card
+        assert len(card) == 1 and card[0]["backdrop"] and card[0]["sound"] == "impact" and card[0]["duration"] == 3, card
         assert [k["v"] for k in card[0]["keyframes"]["opacity"]] == [0, 1, 1, 0], card
+        starts = [c["start"] for c in project(pid)["timeline"]["tracks"][0]["clips"]]
+        assert len(starts) == 2 and abs(starts[1] - starts[0] - card[0]["start"] - 3) < 0.05, starts     # the rest waits
         assert await panel.get_by_test_id("overlay-backdrop").is_checked()
         await seek(6.5)
         back = pg.get_by_test_id("picture-overlay-backdrop")
@@ -199,6 +203,52 @@ async def main(pid, pic):
         assert not [o for o in overlays() if o["asset"] == red][0]["backdrop"]
         await panel.get_by_test_id("overlay-backdrop").check()
         await saved()
+
+        # ---- turn it, resize it and drag it on the preview itself
+        shot = pg.locator(".pic-stage.on")
+        g = await pg.get_by_test_id("pic-size").bounding_box()
+        size0 = [o for o in overlays() if o["asset"] == red][0]["size"]
+        await pg.mouse.move(g["x"] + 6, g["y"] + 6); await pg.mouse.down(); await pg.mouse.move(g["x"] - 14, g["y"] - 8, steps=4); await pg.mouse.up()
+        await saved()
+        assert [o for o in overlays() if o["asset"] == red][0]["size"] < size0 - 0.02
+        g = await pg.get_by_test_id("pic-turn").bounding_box()
+        await pg.mouse.move(g["x"] + 6, g["y"] + 6); await pg.mouse.down(); await pg.mouse.move(g["x"] + 60, g["y"] + 50, steps=5); await pg.mouse.up()
+        await saved()
+        assert [o for o in overlays() if o["asset"] == red][0]["rotation"] > 15
+        await pg.keyboard.press("Control+z"); await saved()
+        assert abs([o for o in overlays() if o["asset"] == red][0]["rotation"]) < 0.01     # one undo for the whole drag
+
+        # ---- an animated GIF: shows the frame for the playhead, in the preview
+        gif = TMP / "blink.gif"
+        fr = [Image.new("RGB", (80, 60), c) for c in ("red", "lime", "blue")]
+        fr[0].save(gif, save_all=True, append_images=fr[1:], duration=400, loop=0)
+        await panel.get_by_test_id("overlay-file").set_input_files(str(gif))
+        await panel.locator(".pic-badge").wait_for()
+        await seek(7.9)
+        await panel.get_by_test_id("overlay-add").click()
+        await saved()
+        await seek(8.5)
+        view = pg.locator(".pic-stage.on [data-testid=picture-overlay-preview]")
+        assert await view.get_attribute("data-frame") == "1", await view.get_attribute("data-frame")
+
+        # ---- a drawn curve: key Across twice, then "Overshoot"
+        await seek(7.9)
+        await panel.get_by_test_id("key-x").click(); await saved()
+        await seek(8.7)
+        await panel.get_by_label("Across value at playhead").fill("80")
+        await panel.get_by_label("Across value at playhead").press("Enter"); await saved()
+        await panel.get_by_test_id("keys-x").get_by_role("button", name="Across key at 0.0 seconds").click()
+        await panel.get_by_role("radio", name="Overshoot").click(); await saved()
+        g_id = [o for o in overlays() if o["asset"] not in (red, pic)][0]
+        assert g_id["keyframes"]["x"][0]["curve"] == [0.34, 1.56, 0.64, 1], g_id
+        await panel.get_by_test_id("curve-handle-1").scroll_into_view_if_needed()
+        h = await panel.get_by_test_id("curve-handle-1").bounding_box()
+        await pg.mouse.move(h["x"] + 5, h["y"] + 5); await pg.mouse.down(); await pg.mouse.move(h["x"] - 15, h["y"] + 25, steps=4); await pg.mouse.up()
+        await saved()
+        c2 = [o for o in overlays() if o["asset"] not in (red, pic)][0]["keyframes"]["x"][0]["curve"]
+        assert c2 != [0.34, 1.56, 0.64, 1], c2
+        await no_overflow("Text tab: curve editor")
+        await pg.screenshot(path=str(TMP / "curve.png"))
 
         # ---- export: black around the red card, grey video before it
         j = api("POST", f"/api/projects/{pid}/exports", {"filename": "phase23", "quality": "draft"})

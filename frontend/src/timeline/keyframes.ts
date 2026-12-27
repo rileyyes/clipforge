@@ -1,4 +1,5 @@
 // Keyframe interpolation — must match backend/app/look.py exactly (tests mirror both).
+import { valueAt } from "./curves";
 import type { Clip, ColorAdjust, Crop, KfProp, Keyframe, Look } from "./types";
 
 export const KF_LIMITS: Record<KfProp, [number, number]> = {
@@ -7,21 +8,7 @@ export const KF_LIMITS: Record<KfProp, [number, number]> = {
 export const NO_CROP: Crop = { left: 0, right: 0, top: 0, bottom: 0 };
 export const NO_COLOR: ColorAdjust = { brightness: 0, contrast: 1, saturation: 1, gamma: 1, temperature: 0, look: "none" };
 
-export function valueAt(kfs: Keyframe[] | undefined, t: number, dflt: number): number {
-  if (!kfs || !kfs.length) return dflt;
-  if (t <= kfs[0].t) return kfs[0].v;
-  for (let i = 0; i < kfs.length - 1; i++) {
-    const a = kfs[i], b = kfs[i + 1];
-    if (t < b.t) {
-      let p = (t - a.t) / (b.t - a.t);
-      const ease = a.ease ?? "linear";
-      if (ease === "hold") return a.v;
-      if (ease === "ease") p = p * p * (3 - 2 * p);
-      return a.v + (b.v - a.v) * p;
-    }
-  }
-  return kfs[kfs.length - 1].v;
-}
+export { valueAt } from "./curves";
 
 /** Source-media time shown at timeline time ``t`` for this clip. */
 export const sourceAt = (c: Clip, t: number) => c.source_in + (t - c.start) * c.speed;

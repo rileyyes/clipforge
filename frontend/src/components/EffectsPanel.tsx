@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { picturesChanged } from "../pictures";
 import { api, ApiError, effectSoundUrl, fmtTime, library, type BrollSuggestion, type Job, type LibraryItem } from "../api";
 import LibraryPanel from "./LibraryPanel";
 import { activeEffects, effectTime, moveEffectTo, newEffectAt, parseTime } from "../timeline/effects";
@@ -63,7 +64,7 @@ export default function EffectsPanel({ projectId, timeline, effects, captions, p
   const toast = useToast();
 
   const loadStatus = () => call<any>("GET", `/api/projects/${projectId}/fx/status`).then(setStatus).catch(() => {});
-  const loadImages = () => call<any>("GET", `/api/projects/${projectId}/fx/images`).then((r) => setImages(r.images)).catch(() => {});
+  const loadImages = () => call<any>("GET", `/api/projects/${projectId}/fx/images`).then((r) => { setImages(r.images); picturesChanged(); }).catch(() => {});
   useEffect(() => { loadStatus(); loadImages(); }, [projectId]);
   const tJob = jobs.find((j) => j.kind === "transcribe");
   const tActive = tJob && (tJob.status === "queued" || tJob.status === "running");

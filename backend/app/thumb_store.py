@@ -39,6 +39,21 @@ class AssetError(ValueError):
     pass
 
 
+def _gif_first_frame(data: bytes) -> bytes:
+    """A GIF's first frame as PNG bytes (not every OpenCV build can read GIFs)."""
+    import io
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(data))
+        if max(im.size) > 16384:
+            raise AssetError("image dimensions are too large (max 16384 px)")
+        out = io.BytesIO()
+        im.convert("RGBA").save(out, format="PNG")
+        return out.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise AssetError("the image could not be decoded") from exc
+
+
 def decode_image(data: bytes) -> np.ndarray:
     """Decode untrusted image bytes (PNG/JPEG/WebP/GIF first frame) or raise."""
     if len(data) > MAX_ASSET_BYTES:
@@ -46,6 +61,8 @@ def decode_image(data: bytes) -> np.ndarray:
     if not (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff"
             or (data[:4] == b"RIFF" and data[8:12] == b"WEBP") or data[:6] in (b"GIF87a", b"GIF89a")):
         raise AssetError("unsupported image type (use PNG, JPEG, WebP or GIF)")
+    if data[:4] == b"GIF8":
+        data = _gif_first_frame(data)
     arr = np.frombuffer(data, dtype=np.uint8)
     # refuse decompression bombs before decoding pixels
     img = cv2.imdecode(arr, cv2.IMREAD_REDUCED_COLOR_8)
