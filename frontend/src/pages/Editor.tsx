@@ -790,7 +790,7 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl + A", "Select every clip"], ["Ctrl + L", "Link / unlink picture and sound"],
   ["Shift-click / Ctrl-click", "Select several clips (drag one to move them all)"],
   ["M", "Add a marker at the playhead"], ["Shift + ← / →", "Previous / next marker"],
-  ["Script tab: Delete", "Cut the selected words"], ["Esc", "Clear selection / close this"], ["?", "Show this list"], ["Ctrl+K", "Find a tool"], ["/", "Type a command (AI tab)"],
+  ["Script tab: Delete", "Cut the selected words"], ["Esc", "Clear selection / close this"], ["?", "Show this list"], ["Ctrl+K", "Find a tool"], ["/", "Ask the copilot"],
 ];
 
 function ShortcutSheet({ onClose }: { onClose: () => void }) {

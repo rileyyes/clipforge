@@ -355,7 +355,7 @@ table.list tr:hover td { background: var(--panel); }
 .tl-head .tbtn[data-role=music] { color: var(--music-2); }
 .tl-head .tbtn[data-role=narration] { color: var(--narr-2); }
 .tl-scroll { overflow-x: auto; overflow-y: hidden; position: relative; }
-.tl-canvas { position: relative; }
+.tl-canvas { position: relative; overflow-x: clip; }
 .ruler { position: sticky; top: 0; background: var(--panel-2); border-bottom: 1px solid var(--bg); cursor: ew-resize; z-index: 5; }
 .ruler-spacer { border-bottom: 1px solid var(--bg); background: var(--panel-2); }
 .tick { position: absolute; bottom: 0; height: 9px; border-left: 1px solid var(--dim); pointer-events: none; }

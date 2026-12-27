@@ -321,15 +321,33 @@ jobs:
           Write-Output "::notice title=portable size::$zipMb MB zipped"
           Stop-Process -Id $p.Id -Force
           Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
-      - name: Build the installer (Inno Setup, unsigned)
+      - name: Build the installer (Inno Setup)
         shell: powershell
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /Q "/DAppVersion=0.17.$env:GITHUB_RUN_NUMBER" "/DSourceDir=$pwd\portable\RJClip" "/DOutDir=$pwd\portable" scripts\windows\rjclip.iss
+          & $iscc /Q "/DAppVersion=0.25.$env:GITHUB_RUN_NUMBER" "/DSourceDir=$pwd\portable\RJClip" "/DOutDir=$pwd\portable" scripts\windows\rjclip.iss
           if ($LASTEXITCODE -ne 0) { Write-Output "::error title=installer::ISCC failed"; exit 1 }
           $mb = [math]::Round((Get-Item portable\RJClip-Setup-win64.exe).Length / 1MB, 1)
           Write-Output "::notice title=installer size::$mb MB"
+      # Signing needs a paid certificate. Until the two secrets below exist this step says so and
+      # does nothing; docs/PACKAGING.md explains how to add them.
+      - name: Sign the installer (only when a certificate is set up)
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if (-not $env:CERT_B64) { Write-Output "::notice title=signing::No certificate is set up, so the installer is unsigned."; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 portable\RJClip-Setup-win64.exe
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            & $signtool.FullName verify /pa portable\RJClip-Setup-win64.exe
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } finally { Remove-Item $pfx -ErrorAction SilentlyContinue }
       - name: Install it, run it with nothing else on PATH, uninstall it
         shell: powershell
         run: |

@@ -4,7 +4,7 @@
 
 A local-first, AI-assisted video editor for making YouTube videos. Import a raw recording, let the AI Auto Editor cut it down to a target length (e.g. 2 hours → 30 minutes), refine it on a real multitrack timeline, and export a validated, YouTube-ready MP4.
 
-> **Status: Phases 1–6 working and tested; Phase 7 done except two items this dev environment blocks (see ROADMAP); Phases 8–10 built and tested automatically, waiting for hands-on testing** (Shorts maker, Publish page, YouTube upload, library suggestions, Thumbnail Maker cut-outs, fast re-exports, Windows portable package; face cam with sync by sound and optional background removal, smoother jump cuts, 9 new transitions; edit by transcript, filler/retake removal, titles, privacy blur, music beat sync). Transcription is optional and experimental. See [ROADMAP.md](ROADMAP.md) for the live checklist.
+> **Status: Phases 1–6 working and tested; Phase 7 done except two items this dev environment blocks (see ROADMAP); Phases 8–25 built and tested automatically, waiting for hands-on testing** (Shorts maker, Publish page, YouTube upload, library suggestions, Thumbnail Maker cut-outs, fast re-exports, Windows portable package; face cam with sync by sound and optional background removal, smoother jump cuts, 9 new transitions; edit by transcript, filler/retake removal, titles, privacy blur, music beat sync). Transcription is optional and experimental. See [ROADMAP.md](ROADMAP.md) for the live checklist.
 
 ## What works today
 
@@ -52,8 +52,14 @@ A local-first, AI-assisted video editor for making YouTube videos. Import a raw 
 - Studio: text, shapes, image adjustments, layers, undo/redo, small-size previews, plain-language refinements, saved versions.
 - Exports a validated 1280×720 JPEG/PNG (≤ 2 MB). Optional free AI artwork with local Stable Diffusion. See [docs/THUMBNAILS.md](docs/THUMBNAILS.md).
 
+### Copilot
+- **Say what you want** ("remove the silence", "make a 30-second highlight reel", "find the funny moments", "add captions and fix the sound"). You get steps with explanations and a **Before / After preview on your timeline**; keep it, switch steps off, or discard it. One undo takes it back.
+- Works by rules on your computer: free and offline. It isn't a chatbot, and says so when it can't do something.
+
 ### Manual editor & export
 
+- **A timeline you can read**: pictures and waveforms on every clip, scene changes, lanes for captions, titles, pictures and effects (drag and stretch them), copilot marks, and an overview of the whole video.
+- **Music library**: 10 built-in songs, free to use.
 - **Roomy, findable editor**: drag panels to the size you like (kept), fold the media bin and any tool section away, Ctrl+K to find any tool, a gallery of title previews, and a light theme.
 - **Auto-editor tools**: multicam that lines cameras up by sound and cuts to whoever is talking (or at a steady pace), animated bar charts, percent rings, lists, a chapter progress bar, quote cards and an end screen, one-click colour fixing and camera matching, and a box where you type what to do ("cut 0:10 to 0:20", "music to 30%") — with the free local AI for anything else.
 - **Sound mixer & blend modes**: a level, mute and solo for every sound track (movie or game sound, music, your voice) plus one for all sound effects, heard the same in the preview and the export; Screen, Multiply, Overlay, Soft light, Add and more for layering light leaks, textures and overlays.
@@ -171,6 +177,7 @@ RJCLIP_FONT=C:\\Windows\\Fonts\\impact.ttf  # font for pop-ups and captions
 | ← / → | Step one frame | Home / End | Jump to start / end |
 | N | Toggle snapping | Alt (while dragging) | Bypass snapping |
 | Ctrl + wheel | Zoom timeline | Ctrl+S | Save now |
+| / | Ask the copilot | Ctrl+K | Find a tool |
 
 Drag media from the library onto a track, or double-click it to append.
 
@@ -198,5 +205,7 @@ Drag media from the library onto a track, or double-click it to append.
 - [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) – dependency, license and cost inventory
 
 ## Third-party fonts
+
+The interface font is a subset of Source Sans 3 by Adobe, renamed "RJ Sans" as its licence asks (SIL Open Font License 1.1, `frontend/src/fonts/OFL.txt`).
 
 The fonts in `backend/app/fonts/` are free fonts from Google Fonts, used under the SIL Open Font License 1.1 or the Apache License 2.0; each font's licence is in `backend/app/fonts/licenses/<font>.txt`. You may use them in your videos, including monetised ones.

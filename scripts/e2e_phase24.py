@@ -237,6 +237,11 @@ async def main(pid, mid):
         s2 = await pg.evaluate(left)
         print("overview: scrolled", round(s1), "->", round(s2))
         assert s1 > 100 and s2 < s1 - 100
+        await pg.evaluate("() => { document.querySelector('.tl-scroll').scrollLeft = 1e6; }")
+        await pg.wait_for_timeout(200)
+        await pg.locator("button[title='Fit timeline']").click()             # fit works from anywhere
+        await pg.wait_for_timeout(300)
+        assert await pg.evaluate(left) == 0 and await pg.locator(".clip.video").count() == 1
         h = [(await pg.locator(".lane.video").first.bounding_box())["height"]]
         for _ in range(2):
             await pg.get_by_test_id("track-size").click()

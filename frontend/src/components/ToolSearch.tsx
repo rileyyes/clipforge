@@ -37,7 +37,8 @@ export default function ToolSearch({ onPick, onClose }: { onPick: (t: Tool) => v
               <span className="where">{t.where}{t.needsClip ? " (select a clip)" : ""}</span>
             </div>
           ))}
-          {q.trim() && !list.length && <div className="dim tool-search-hint">Nothing called "{q}". Try another word, or type it in the AI tab's command box.</div>}
+          {q.trim() && !list.length && <div className="tool-search-hint"><div className="dim">No tool called “{q}”.</div>
+            <button className="btn sm" data-testid="search-ask" onClick={() => pick({ name: q, where: "", keywords: "", ask: q.trim() })}>Ask the copilot: “{q.trim()}”</button></div>}
         </div>
       </div>
     </div>

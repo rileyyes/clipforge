@@ -132,7 +132,8 @@ export default function TimelineView(p: TimelineProps) {
     if (a) { el.scrollLeft = a.t * pps - a.px; zoomAnchor.current = null; return; }
     if (was !== pps) {
       const x = P.current.playhead * was - el.scrollLeft;
-      if (x >= 0 && x <= el.clientWidth) el.scrollLeft = P.current.playhead * pps - x;
+      const mid = el.clientWidth / 2;                 // playhead off screen: keep the middle of the view instead
+      el.scrollLeft = Math.max(0, Math.min(contentW - el.clientWidth, x >= 0 && x <= el.clientWidth ? P.current.playhead * pps - x : ((el.scrollLeft + mid) / was) * pps - mid));
     }
   }, [pps]);
 

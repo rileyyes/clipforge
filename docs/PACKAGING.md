@@ -17,6 +17,7 @@
 - **How to get it**: GitHub → Actions → latest green *CI* run → Artifacts → **RJClip-Setup-win64** (sign in to GitHub; kept 14 days). It's a zip with the .exe inside.
 - **How it's tested**: CI builds it, installs it silently on a clean Windows machine, checks the files and Start-menu shortcut, starts RJClip from the installed folder with nothing else on PATH, exports a video with `scripts/smoke_export.py`, uninstalls it while it's still running, and checks the program folder and shortcut are gone and the projects folder is untouched.
 - **Unsigned**: Windows SmartScreen says "Windows protected your PC" the first time: *More info → Run anyway*. Removing that warning needs a paid code-signing certificate, which is why it isn't done.
+- **If you buy one**: CI has a signing step waiting for it. In GitHub → Settings → Secrets and variables → Actions, add `WINDOWS_CERT_PFX_BASE64` (the .pfx file as base64) and `WINDOWS_CERT_PASSWORD`. The next build signs the installer. This step has never run with a real certificate. Many certificates sold today only come on a USB key or as a cloud service; those can't be exported to a .pfx and would need that seller's own signing tool instead.
 
 ## Portable package (shipped, Phase 8)
 

@@ -43,9 +43,9 @@ Legend: ✅ done & tested · 🟡 partial (see note) · ⬜ not started
 - ✅ Review UI: summary, warnings, source strip, per-moment preview, play rough cut
 - ✅ Send to Manual Editor / Apply & export (previous timeline backed up to `history/`)
 - 🟡 Transcription (faster-whisper adapter written behind a provider interface, **not yet run in tests**: it couldn't be installed in the build environment). Word-boundary snapping is implemented and tested with synthetic word data.
-- ⬜ Laughter classifier, repetition detection, transcript keyword/topic scoring
+- ✅ Laughter detection and highlights by topic (Phase 24); repeated lines are found as retakes (Phase 10)
 - ⬜ Optional LLM reasoning provider (local or API, opt-in)
-- ⬜ Short-form (9:16) auto-reframe
+- ✅ Short-form (9:16) auto-reframe (done in Phase 8: Shorts)
 
 ## Phase 4 — YouTube entertainment features ✅
 
@@ -58,7 +58,7 @@ Legend: ✅ done & tested · 🟡 partial (see note) · ⬜ not started
 - ✅ Music tracks ducked under dialogue (sidechain), volume fades
 - ✅ Transitions: crossfade (with handles; linked audio crossfades) and dip to black; fades from/to black
 - ⬜ Transition/fade preview in the live monitor (export is exact)
-- ⬜ Built-in music library, animated GIF pop-ups (first frame only today), dragging effects on the timeline
+- ✅ Built-in music library, animated GIF pop-ups, dragging effects on the timeline (Phases 24 and 25)
 
 ## Phase 4b — Thumbnail Maker 🟡 basic version (back burner)
 
@@ -67,7 +67,8 @@ Legend: ✅ done & tested · 🟡 partial (see note) · ⬜ not started
 - ✅ Layered studio (text, shapes, image adjustments, layers, undo/redo, small previews), rule-based refinements, versions, staleness warning
 - ✅ Validated 1280×720 JPEG/PNG export (YouTube rules), saved to project
 - 🟡 Free local Stable Diffusion + optional OpenAI Images + Ollama/OpenAI text model: integrated, contract-tested against fake servers, **not run against real services**
-- ⬜ Design scoring/review, text-model refinement in UI, image upload UI, crop handles, version compare, subject cut-outs
+- ✅ Design scoring and version compare (Phase 24), subject cut-outs (Phase 8)
+- ⬜ Text-model refinement in UI, crop handles
 
 ## Phase 5 — AI + manual integration ✅
 
@@ -182,6 +183,34 @@ Picked by looking for what earlier phases left unfinished (the four ⬜ items in
 - ✅ The effect is re-pinned to whatever footage is at the new time (so it still follows that moment when you move clips). Sounds and bleeps prefer the audio track. A time with no footage is refused with a message; an effect whose moment was cut out can be brought back by typing a time
 - ✅ Effect cards fit the side panel on a 1280-wide screen (the delete button and colour box were cut off)
 
+## Phase 25 — A new look, and a timeline that shows your video 🟡 (built and tested automatically; waiting for your hands-on test)
+
+- ✅ **New design**: neutral charcoal panels with dark gaps between them, one colour per kind of material everywhere (picture steel, voice green, music plum, voice-over clay, titles lilac), coral only for the playhead and the main button, gold only for the copilot. Its own interface font (a subset of Source Sans 3, bundled). The light theme was redone to match
+- ✅ **Tool panel** with a labelled rail down the side; **playback controls** in the middle under the preview; the left bar names its icons
+- ✅ **Timeline**: clips show pictures from their own moments (trims and speed included) and waveforms at the loudness they play; transitions and fades are drawn on the clip
+- ✅ **Effects lane**: zooms, sounds, pop-up words and the rest sit on their own lane. **Drag one to move it, pull its right edge for the length**, click it for its settings
+- ✅ **Captions lane** (click one to fix its words) and an **Overlays lane** for titles, pictures and blurs; overlapping ones stack instead of hiding each other
+- ✅ **Scene changes**: the scene button finds where new shots start in your footage and marks them on the video track. Click a mark to jump there
+- ✅ **Overview strip** of the whole video: click to jump, drag the window to move along. Ctrl + mouse wheel zooms where the mouse is; the zoom range now fits a two-hour video on screen; three track heights
+- ✅ **Skim** a recording in the media library by moving the mouse across its picture
+- ✅ **Music library** in the Music tab: 10 songs made for RJClip (chill, calm, warm, upbeat, funny, retro, hype, cool, epic, suspense). Listen, then Add. They're synthesized on your computer the first time and free to use. Their loudness, length and loop points are measured by tests; **nobody has judged them by ear yet**
+- 🟡 **Signed installer**: the build signs it if a certificate is added ([docs/PACKAGING.md](docs/PACKAGING.md)). A certificate costs money, so it's still unsigned
+
+## Phase 24 — The copilot, and senses for it 🟡 (built and tested automatically; waiting for your hands-on test)
+
+- ✅ **Copilot**: type what you want in the bar at the top (or press `/`). Each request becomes steps with live progress, a plain explanation and the places it changed: remove silence, remove fillers, highlight reels ("30-second highlight reel", "clips about paint"), find funny or exciting moments, scene changes, captions, sound, colour, zooms, sound effects, music, smoother jump cuts, plus the exact commands from Phase 21
+- ✅ **Preview, approve, undo**: the result shows on the real timeline and preview with **Before / After**, and nothing is saved until **Keep**. Any step can be switched off first. Keeping is one undo step
+- ✅ It works by rules on your computer, so it's free and offline. A local AI (Ollama) can reword requests it doesn't recognise. It is not a chatbot: when it can't do something, it says so and shows what it can do
+- ✅ **Laughter detection** by the sound of laughing (bursts, pitch, rhythm). In tests it found 40 of 40 made-up laughs with about one false alarm every five minutes of made-up talk. **It has not been tried on recordings of real people laughing**
+- ✅ **Highlights by topic** from the transcript, and by how loud, lively and eventful each part is
+- ✅ **Pictures**: rotation, **your own motion curves** (drag two handles, or pick Overshoot, Wind up…), **animated GIFs that play**, sounds for pictures, and turn / resize / move on the preview itself. The intro card can have a sound and end with a hard cut
+- ✅ Fixed: pictures now follow cuts, moves and ripple deletes like titles do (they stayed behind before)
+- ✅ Fixed: the editor-side tests for pictures were never being run, here or in CI. They are now, and found one bug (setting a key again right next to an old one shifted its time)
+- ✅ **Thumbnails**: a design check with a score and what to fix (text size, contrast, clutter, YouTube's time stamp), and compare two versions side by side
+- ✅ **Speech-to-text is tested for real** in CI: an offline voice reads known sentences and Whisper has to get the words and times right
+- ✅ Schema v12 (old projects upgrade on their own)
+- ⏳ Not tested against the real thing: YouTube uploads (a stand-in server is used) and paid or local AI picture services
+
 ## Phase 23 — Pictures that move: overlays, motion presets, Ken Burns and keyframes 🟡 (built and tested automatically; waiting for your hands-on test)
 
 Pictures placed over the video (from the project's images, Effects → Images), animated the way the editors you looked at do it:
@@ -193,7 +222,8 @@ Pictures placed over the video (from the project's images, Effects → Images), 
 - ✅ Schema v11 (old projects upgrade with no pictures)
 - ✅ **Upload any picture** from the Pictures panel (PNG, JPEG, WebP or GIF), not only the ones already in the project
 - ✅ **Intro card**: one click puts a picture on a full black frame that fades in, holds and fades out. Any picture overlay can also get a **Black background** (a full black frame behind it)
-- ⏳ Not in this phase: rotation for pictures, pictures from a URL, a graph editor for easing, and the **title intro** from the video you linked (the page can't be read from here, so I need you to describe its style or send a few screenshots first)
+- ✅ Added in Phase 24: rotation, a curve editor and the title intro (the intro card)
+- ⏳ Not built: pictures from a web address
 
 ## Phase 22 — A roomier, easier editor 🟡 (built and tested automatically; waiting for your hands-on test)
 
@@ -351,7 +381,7 @@ Taken from editing breakdowns, creator interviews and retention guides (RJClip c
 - Block rendering (fast re-exports) is used with the software H.264 encoder. With a GPU encoder the final video is still encoded in one pass (fast already, but not cached).
 
 - Preview colour and transitions are CSS look-alikes, face cam background removal only shows in the export, and titles/blur preview with browser styling (close, not pixel-identical). Export is exact.
-- Titles, blurs and markers sit at timeline times: Script-tab cuts and ripple delete move them; moving clips by hand doesn't.
+- Phase 24's improved sound (loudness, noise, clearer voice) is worked out on export, so you can't hear it in the preview.
 - Linking needs the clips to line up exactly (same start and length); linked clips always stay in sync, so offset sound is kept unlinked.
 - Face cam background removal runs per frame on the CPU: preparing it took 0.43× the cam's length on a 2-core VM (a 1-hour webcam recording ≈ 26 minutes), once per recording.
 - Long exports are CPU-bound: a 30-minute 1080p edit took 42 min on a 2-core VM with software H.264 (see docs/BENCHMARKS.md). GPU encoders are used automatically when they work.
