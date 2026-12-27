@@ -156,6 +156,38 @@ jobs:
           path: /tmp/rjclip-e2e-*/*.png
           retention-days: 5
 
+  real-speech:
+    name: Speech-to-text for real (offline voice -> Whisper)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install FFmpeg
+        timeout-minutes: 20
+        run: bash scripts/ci/install_ffmpeg.sh
+      - name: Install RJClip with speech-to-text, and the offline voice
+        run: |
+          python -m pip install -r backend/requirements.txt -r backend/requirements-ai.txt
+          mkdir -p /tmp/piper && cd /tmp/piper
+          curl -fsSL --retry 3 -o piper_linux_x86_64.tar.gz https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
+          tar xzf piper_linux_x86_64.tar.gz
+          curl -fsSL --retry 3 https://github.com/rhasspy/piper/releases/download/v0.0.2/voice-en-us-libritts-high.tar.gz | tar xz -C /tmp/piper
+      - name: Read known sentences aloud, transcribe them, compare
+        shell: bash
+        env:
+          RJCLIP_TEST_PIPER_DIR: /tmp/piper
+        run: |
+          set +e
+          python scripts/real_speech_test.py 2>&1 | tee speech.log
+          code=${PIPESTATUS[0]}
+          if [ $code -ne 0 ]; then echo "::error title=real speech::$(tail -12 speech.log | tr '\n' '|')"; else echo "::notice title=real speech::$(tail -3 speech.log | tr '\n' '|')"; fi
+          exit $code
+
   security:
     name: Dependency scans
     runs-on: ubuntu-latest

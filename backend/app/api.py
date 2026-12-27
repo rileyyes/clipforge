@@ -903,7 +903,7 @@ def build_routes(svc: Services) -> list[Route]:
         same = next((j for j in svc.jobs.list(pid) if j.kind == "copilot_scan" and j.status in ("queued", "running")
                      and sorted(j.params.get("want", [])) == want), None)
         job = same or svc.jobs.submit("copilot_scan", pid, {"want": want})
-        return JSONResponse(job.public(), status_code=202)
+        return JSONResponse(job.model_dump(), status_code=202)
 
     async def scene_changes(request: Request):
         """Where new scenes start along the timeline (for recordings already scanned)"""
