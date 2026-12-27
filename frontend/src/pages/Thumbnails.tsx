@@ -7,6 +7,7 @@ import {
   type Concept, type Design, type Layer, type Result, type TextLayer,
 } from "../thumbs/model";
 import { drawDesign, exportBlob, loadImages, type ImageMap } from "../thumbs/render";
+import { CompareTakes, ScoreCard } from "../components/ThumbReview";
 import Projects from "./Projects";
 
 const H = { "X-RJClip": "1", "Content-Type": "application/json" };
@@ -128,6 +129,12 @@ function Studio({ pid, designId, onClose }: { pid: string; designId: string; onC
     setSel(l.id);
   };
   const [cutting, setCutting] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  useEffect(() => {        // versions can use pictures the current design doesn't
+    const urls = new Map<string, string>();
+    for (const v of versions) for (const l of v.design?.layers ?? []) if (l.type === "image") urls.set(l.asset_id, assetUrl(pid, l.asset_id));
+    if (urls.size) loadImages(urls, images).then(() => setImgVer((x) => x + 1));
+  }, [versions]);
   const updText = (patch: Partial<TextLayer>) => {
     if (!layer || layer.type !== "text") return;
     apply(updateLayer(design!, layer.id, fitTextBox({ ...(layer as TextLayer), ...patch }) as any), "Edit text");
@@ -292,8 +299,13 @@ function Studio({ pid, designId, onClose }: { pid: string; designId: string; onC
               </div>
             </div>
           )}
+          <ScoreCard pid={pid} design={design} images={images} version={imgVer} onFix={(r, label) => apply(r, label)} />
+          {comparing && versions.length > 0 && <CompareTakes pid={pid} images={images} version={imgVer} onClose={() => setComparing(false)}
+            takes={[{ id: "draft", label: "What you have now", design }, ...versions.map((v) => ({ id: v.id, label: v.label, design: v.design }))]}
+            onUse={(t) => { apply({ design: { ...t.design, id: design.id, name: design.name } }, `Use ${t.label}`); setComparing(false); toast(`Now using “${t.label}” (Ctrl+Z goes back)`); }} />}
           <div className="card grid" style={{ gap: 8 }}>
-            <h3 style={{ margin: 0 }}>Versions</h3>
+            <div className="row"><h3 style={{ margin: 0 }}>Versions</h3><span className="spacer" />
+              {versions.length > 0 && <button className="btn sm" data-testid="compare-open" onClick={() => setComparing(true)}>Compare</button>}</div>
             <button className="btn sm" onClick={async () => {
               const label = prompt("Name this version", `Version ${versions.length + 1}`);
               if (label === null) return;

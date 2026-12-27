@@ -26,15 +26,15 @@ function useRoute(): Route {
 }
 
 const NAV = [
-  { page: "dashboard", label: "Dashboard", icon: "home" },
-  { page: "auto", label: "AI Auto Editor", icon: "wand" },
-  { page: "editor", label: "Manual Editor", icon: "film" },
-  { page: "shorts", label: "Shorts", icon: "phone" },
-  { page: "thumbs", label: "Thumbnails", icon: "image" },
-  { page: "projects", label: "Projects", icon: "folder" },
-  { page: "export", label: "Export", icon: "export" },
-  { page: "publish", label: "Publish", icon: "upload" },
-  { page: "settings", label: "Settings", icon: "gear" },
+  { page: "dashboard", label: "Dashboard", short: "Home", icon: "home" },
+  { page: "auto", label: "AI Auto Editor", short: "Auto", icon: "wand" },
+  { page: "editor", label: "Manual Editor", short: "Editor", icon: "film" },
+  { page: "shorts", label: "Shorts", short: "Shorts", icon: "phone" },
+  { page: "thumbs", label: "Thumbnails", short: "Thumbs", icon: "image" },
+  { page: "projects", label: "Projects", short: "Projects", icon: "folder" },
+  { page: "export", label: "Export", short: "Export", icon: "export" },
+  { page: "publish", label: "Publish", short: "Publish", icon: "send" },
+  { page: "settings", label: "Settings", short: "Settings", icon: "gear" },
 ];
 
 applyTheme(getTheme());
@@ -61,19 +61,19 @@ function App() {
   return (
     <div className={"shell" + (inEditor ? " collapsed" : "")}>
       <nav className="sidebar" aria-label="Main">
-        <div className="brand"><div className="brand-mark">▶</div>{!inEditor && "RJClip"}</div>
+        <div className="brand"><div className="brand-mark"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18l6.6-3.9V6.9z" fill="var(--accent)" /><path d="M13 8.3v7.4l7-4.1z" fill="var(--text)" /></svg></div>{!inEditor && "RJClip"}</div>
         {NAV.map((n) => {
           const target = (n.page === "editor" || n.page === "export" || n.page === "thumbs" || n.page === "publish") && lastProject ? `${n.page}/${lastProject}` : n.page;
           return (
-            <a key={n.page} href={"#/" + target} title={n.label}
+            <a key={n.page} href={"#/" + target} title={n.label} aria-label={n.label}
               className={"nav-item" + (route.page === n.page ? " active" : "")}>
-              <Icon name={n.icon} size={18} />{!inEditor && n.label}
+              <Icon name={n.icon} size={18} />{inEditor ? <span aria-hidden="true">{n.short}</span> : n.label}
             </a>
           );
         })}
         <span style={{ flex: 1 }} />
         <ThemeButton wide={!inEditor} />
-        {!inEditor && <div className="nav-foot">Local-first · v0.22</div>}
+        {!inEditor && <div className="nav-foot">Local-first · v0.25</div>}
       </nav>
       <main className="main">
         {route.page === "dashboard" && <Dashboard />}

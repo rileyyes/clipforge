@@ -1,7 +1,7 @@
 """Browser end-to-end test of Phase 21 (multicam, motion graphics, auto colour, edit by typing).
 
 At 1280×720:
-- AI tab → "Tell RJClip what to do": "add a bar chart at 0:01; add a marker "Intro" at 0:00" is one
+- The copilot's ask bar: "add a bar chart at 0:01; add a marker "Intro" at 0:00" is one
   undo step that adds both; "go to 0:05" moves the playhead; something it doesn't know shows an
   error (no local AI here). Pressing / jumps to the box.
 - AI tab → Multicam: a main camera (grey) and camera B (red, started 2 s late), each person with
@@ -153,8 +153,8 @@ async def main(pid, ids):
         await saved()
         pr = project(pid)
         assert [t["template"] for t in pr["timeline"]["titles"]] == ["chart"] and pr["timeline"]["markers"][0]["label"] == "Intro", pr["timeline"]
-        log = pg.get_by_test_id("command-log")
-        assert "Added bar chart" in await log.inner_text()
+        run = pg.get_by_test_id("cp-run").first
+        assert "Added bar chart" in await run.inner_text()
         await box.press("Escape")                               # (leave the box: Ctrl+Z there edits the text)
         await pg.keyboard.press("Control+z")                    # one undo step takes both back
         await saved()
@@ -162,12 +162,12 @@ async def main(pid, ids):
         assert not pr["timeline"]["titles"] and not pr["timeline"]["markers"], pr["timeline"]
         await box.fill("go to 0:05")
         await box.press("Enter")
-        await log.get_by_text("Went to 0:05").wait_for()
+        await pg.get_by_test_id("copilot").get_by_text("Went to 0:05").wait_for()
         await box.fill("make it look awesome")
         await box.press("Enter")
-        await log.get_by_text("I don't know").wait_for()
-        await pg.get_by_test_id("command-examples").wait_for()
-        await no_overflow("AI tab: command box")
+        await pg.get_by_test_id("copilot").get_by_text("can't do that one yet").first.wait_for()
+        await no_overflow("Copilot panel")
+        await pg.get_by_role("tab", name="AI", exact=True).click()
 
         # ---- multicam
         mcp = pg.get_by_test_id("multicam")

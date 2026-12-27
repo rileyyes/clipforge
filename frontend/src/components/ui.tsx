@@ -41,6 +41,7 @@ const P: Record<string, string> = {
   image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9a1.5 1.5 0 1 0 0-.01",
   fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   pencil: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
+  send: "M21 3L10 14M21 3l-7 18-4-7-7-4z",
   phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2",
   webcam: "M12 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 21h8M12 17v4",
   sliders: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
@@ -53,6 +54,8 @@ const P: Record<string, string> = {
   unlink: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1M3 3l18 18",
   marker: "M6 21V4M6 4h11l-2 4 2 4H6",
   chevron: "M9 5l7 7-7 7",
+  rows: "M4 5h16M4 5v5h16V5M4 14h16v5H4z",
+  scene: "M3 6h8v12H3zM14 6h7v12h-7M11 3v18",
   panel: "M3 4h18v16H3zM9 4v16",
   sun: "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   moon: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
@@ -141,7 +144,7 @@ export function useJobs(projectId?: string, enabled = true) {
   return { jobs, refresh };
 }
 
-const KIND_LABEL: Record<string, string> = { blur_track: "Follow blur", facecam_sync: "Line up face cam", facecam_matte: "Face cam background removal", ai_rate: "AI rating", make_short: "Make Short", transcribe: "Transcribe speech", youtube_upload: "Upload to YouTube", derive_media: "Prepare media", render: "Export", analyze: "Analyse recording", thumb_analyze: "Analyse edit for thumbnail", thumb_generate: "Generate artwork" };
+const KIND_LABEL: Record<string, string> = { copilot_scan: "Copilot: watching and listening", blur_track: "Follow blur", facecam_sync: "Line up face cam", facecam_matte: "Face cam background removal", ai_rate: "AI rating", make_short: "Make Short", transcribe: "Transcribe speech", youtube_upload: "Upload to YouTube", derive_media: "Prepare media", render: "Export", analyze: "Analyse recording", thumb_analyze: "Analyse edit for thumbnail", thumb_generate: "Generate artwork" };
 
 export function statusChip(s: Job["status"]) {
   const cls = s === "succeeded" ? "ok" : s === "running" || s === "queued" ? "run" : s === "cancelled" ? "" : "err";

@@ -100,10 +100,10 @@ function Workspace({ projectId }: { projectId: string }) {
               <select value={mediaId ?? ""} onChange={(e) => setMediaId(e.target.value)}>{project.media.map((m) => <option key={m.id} value={m.id}>{m.original_name}</option>)}</select>
             )}
             {media && (
-              <div style={{ position: "relative", overflow: "hidden", borderRadius: 8 }}>
+              <div style={{ position: "relative", overflow: "hidden", borderRadius: 3 }}>
                 <video ref={video} src={mediaUrl(projectId, media.id)} controls preload="metadata"
                   onTimeUpdate={() => { const v = video.current; if (v && stopAt.current != null && v.currentTime >= stopAt.current) { v.pause(); stopAt.current = null; } }}
-                  style={{ display: "block", width: "100%", aspectRatio: `${media.width || 16}/${media.height || 9}`, background: "#000", borderRadius: 8 }} />
+                  style={{ display: "block", width: "100%", aspectRatio: `${media.width || 16}/${media.height || 9}`, background: "#000", borderRadius: 3 }} />
                 {media.width && media.height && media.width > media.height && (
                   <div className="short-frame" title="Roughly what fits in a Short — the real one follows you around"
                     style={{ width: `${(media.height * 9 / 16) / media.width * 100}%` }} />

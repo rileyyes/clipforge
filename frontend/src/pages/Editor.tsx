@@ -7,10 +7,10 @@ import FaceCamPanel from "../components/FaceCamPanel";
 import ScriptPanel from "../components/ScriptPanel";
 import TitlesPanel from "../components/TitlesPanel";
 import PictureOverlayPanel from "../components/PictureOverlayPanel";
+import { setOverlayKey, updateOverlay } from "../timeline/imageov";
 import { NameTagsPanel } from "../components/NameTagsPanel";
 import BlurPanel from "../components/BlurPanel";
 import BeatPanel from "../components/BeatPanel";
-import { effectTime } from "../timeline/effects";
 import MediaLibrary from "../components/MediaLibrary";
 import Monitor from "../components/Monitor";
 import TimelineView from "../components/TimelineView";
@@ -26,7 +26,9 @@ import { headingOf, sectionKey, useFoldable } from "../components/useFoldable";
 import ToolSearch from "../components/ToolSearch";
 import type { Tool } from "../timeline/tools";
 import { toggleTheme } from "../theme";
-import CommandBox from "../components/CommandBox";
+import CopilotPanel, { AskBar, CopilotMark } from "../components/CopilotPanel";
+import { useCopilot, type Run, scanFootage } from "../useCopilot";
+import { pinMark, pinnedAt, type EditDoc } from "../timeline/copilot";
 import ProTools from "../components/ProTools";
 import BrandApply from "../components/BrandApply";
 import SmartPanel from "../components/SmartPanel";
@@ -39,8 +41,17 @@ import {
 } from "../timeline/ops";
 import { MARKER_COLORS, type AudioSettings, type CaptionSettings, type Effect, type FaceCam, type MediaMap, type Project, type Timeline } from "../timeline/types";
 
+/** zoomed all the way out: a two-hour video still fits on the screen */
+const MIN_PPS = 0.1;
 type Doc = { timeline: Timeline; effects: Effect[]; captions: CaptionSettings; audio: AudioSettings; facecam: FaceCam | null };
 import { go } from "../router";
+
+interface AiPin { media_id: string; source_time: number; tone: "cut" | "add" | "change"; label: string }
+const pinsKey = (pid: string) => `cf:aipins:${pid}`;
+function loadPins(pid: string): AiPin[] {
+  try { const v = JSON.parse(localStorage.getItem(pinsKey(pid)) ?? "[]"); return Array.isArray(v) ? v.filter((x) => x && typeof x.media_id === "string" && Number.isFinite(x.source_time)).slice(-400) : []; } catch { return []; }
+}
+function savePins(pid: string, p: AiPin[]) { try { localStorage.setItem(pinsKey(pid), JSON.stringify(p)); } catch { /* storage unavailable */ } }
 
 type SaveState = "saved" | "pending" | "saving" | "error" | "conflict";
 
@@ -57,6 +68,14 @@ export default function Editor({ projectId }: { projectId: string }) {
   const [markerSel, setMarkerSel] = useState<string | null>(null);
   const [showKeys, setShowKeys] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
+  const [dock, setDock] = useState<"media" | "copilot">("media");
+  const [pins, setPins] = useState<AiPin[]>(() => loadPins(projectId));
+  const [scenes, setScenes] = useState<number[]>([]);
+  const [unscanned, setUnscanned] = useState<string[] | null>(null);         // null: not known yet
+  const [scanning, setScanning] = useState(false);
+  const [showScenes, setShowScenes] = useState(() => { try { return localStorage.getItem("cf:hints") !== "0"; } catch { return true; } });
+  const [tlSize, setTlSizeState] = useState<string>(() => { try { return localStorage.getItem("cf:trackSize") ?? "M"; } catch { return "M"; } });
+  const setTlSize = (v: string) => { setTlSizeState(v); try { localStorage.setItem("cf:trackSize", v); } catch { /* storage unavailable */ } };
   const [tour, setTour] = useState(tourWanted);
   const [beats, setBeats] = useState<Record<string, { bpm: number; beats: number[] }>>({});
   const [showBeats, setShowBeats] = useState(true);
@@ -101,9 +120,8 @@ export default function Editor({ projectId }: { projectId: string }) {
   // transcript words (for the Script tab and the caption preview)
   const [byMedia, setByMedia] = useState<Record<string, Word[]> | null>(null);
   const transcribed = jobs.filter((j) => j.kind === "transcribe" && j.status === "succeeded").length;
-  useEffect(() => {
-    fetch(`/api/projects/${projectId}/words`).then((r) => r.json()).then((d) => setByMedia(d.media ?? {})).catch(() => setByMedia({}));
-  }, [projectId, transcribed]);
+  const loadWords = () => fetch(`/api/projects/${projectId}/words`).then((r) => r.json()).then((d) => setByMedia(d.media ?? {})).catch(() => setByMedia({}));
+  useEffect(() => { loadWords(); }, [projectId, transcribed]);
   const fixWord = async (media_id: string, start: number, text: string) => {
     try {
       const r = await api.fixWord(projectId, media_id, start, text);
@@ -111,8 +129,6 @@ export default function Editor({ projectId }: { projectId: string }) {
       return true;
     } catch (e: any) { toast(e.message, true); return false; }
   };
-  const captionPreview = useMemo(() => (timeline && captions?.enabled && byMedia
-    ? { chunks: captionChunks(timeline, effects, byMedia, captions), settings: captions } : null), [timeline, effects, byMedia, captions]);
 
   // ---------------------------------------------------------------- load
   const reloadMedia = useCallback(async () => {
@@ -175,8 +191,12 @@ export default function Editor({ projectId }: { projectId: string }) {
     return { timeline: l.timeline!, effects: l.effects, captions: l.captions!, audio: l.audio!, facecam: l.facecam };
   }
 
+  /** While the copilot shows a preview, the edit on screen isn't yours yet: decide first. */
+  const previewing = useRef(false);
+  const blockedByPreview = () => { if (previewing.current) toast("Keep or discard the copilot's preview first", true); return previewing.current; };
   /** ``coalesce``: slider drags with the same label within 0.8 s become one undo step. */
   const commit = useCallback((r: OpResult, label: string, coalesce = false) => {
+    if (blockedByPreview()) return false;
     if (r.error !== undefined) { toast(r.error, true); return false; }
     const cur = latest.current.timeline!;
     if (r.timeline === cur) return true;
@@ -191,11 +211,13 @@ export default function Editor({ projectId }: { projectId: string }) {
 
   const restore = (d: Doc) => { dirty.current = true; setTimeline(d.timeline); setEffects(d.effects); setCaptions(d.captions); setAudioState(d.audio); setFacecamState(d.facecam); };
   const undo = () => {
+    if (blockedByPreview()) return;
     const e = history.current.undo(snapshot());
     if (!e) return;
     restore(e.state); toast(`Undo: ${e.label}`);
   };
   const redo = () => {
+    if (blockedByPreview()) return;
     const e = history.current.redo(snapshot());
     if (!e) return;
     restore(e.state); toast(`Redo: ${e.label}`);
@@ -223,12 +245,14 @@ export default function Editor({ projectId }: { projectId: string }) {
   };
   /** Effects/captions edits share the timeline's undo history; rapid slider moves coalesce. */
   const setFx = (next: Effect[], caps: CaptionSettings, label: string) => {
+    if (blockedByPreview()) return;
     const now = Date.now();
     if (!(lastLabel.current.label === label && now - lastLabel.current.at < 800)) history.current.push(snapshot(), label);
     lastLabel.current = { label, at: now };
     dirty.current = true; setEffects(next); setCaptions(caps); force((n) => n + 1);
   };
   const setFacecam = (next: FaceCam | null, label: string) => {
+    if (blockedByPreview()) return;
     const now = Date.now();
     if (!(lastLabel.current.label === label && now - lastLabel.current.at < 800)) history.current.push(snapshot(), label);
     lastLabel.current = { label, at: now };
@@ -249,17 +273,62 @@ export default function Editor({ projectId }: { projectId: string }) {
     commit(r, "Smooth jump cuts");
     toast(`${r.count} jump cut${r.count === 1 ? "" : "s"} smoothed with ${{ punch: "zoom punch-ins", blend: "quick blends", whip: "whip pans" }[mode]}`);
   };
-  /** Several kinds of change at once (the command box) as one undo step. */
-  const applyAll = (d: { timeline?: Timeline; effects?: Effect[]; audio?: AudioSettings }, label: string) => {
-    history.current.push(snapshot(), label);
-    lastLabel.current = { label, at: Date.now() };
-    dirty.current = true;
-    if (d.timeline) setTimeline(sanitize(d.timeline));
-    if (d.effects) setEffects(d.effects);
-    if (d.audio) setAudioState(d.audio);
-    force((n) => n + 1);
+  // Phase 24: the copilot works on a copy; keeping its result is one undo step
+  const keptAt = useRef(new Map<number, string>());
+  const copilot = useCopilot({
+    projectId,
+    getDoc: () => { const l = latest.current; return l.timeline && l.captions && l.audio ? { timeline: l.timeline, effects: l.effects, captions: l.captions, audio: l.audio } : null; },
+    getCtx: () => ({ playhead: playheadNow.current, selection }),
+    apply: (d: EditDoc, label) => {
+      history.current.push(snapshot(), label);
+      lastLabel.current = { label, at: 0 };
+      dirty.current = true;
+      setTimeline(sanitize(d.timeline)); setEffects(d.effects); setCaptions(d.captions); setAudioState(d.audio);
+      setSelection([]); force((n) => n + 1);
+    },
+    seek: (t) => { setPlaying(false); seek(t); }, undo: () => undo(), redo: () => redo(),
+    onMedia: () => reloadMedia(), onWords: () => loadWords(), onJobs: refreshJobs,
+  });
+  const playheadNow = useRef(0); playheadNow.current = playhead;
+  const pv = copilot.preview;
+  previewing.current = !!pv;
+  const shown: EditDoc | null = pv ? (pv.view === "after" ? pv.doc : pv.base) : null;
+  const keepCopilot = () => {
+    const p = copilot.keep();
+    if (!p) return;
+    if (pv?.view === "before") seek(0);
+    const add = p.marks.slice(0, 200).map((m) => pinMark(p.doc.timeline, m)).filter((x): x is AiPin => !!x);
+    setPins((cur) => { const n = [...cur, ...add].slice(-400); savePins(projectId, n); return n; });
   };
+  const undoRun = (r: Run) => { if (canUndoRun(r)) { undo(); copilot.markUndone(r.id); } };
+  const canUndoRun = (r: Run) => !!history.current.undoLabel && (history.current.undoLabel === `Copilot: ${r.request.slice(0, 48)}` || (r.steps.every((x) => x.op === "command") && r.result?.outcomes.some((o) => history.current.undoLabel === o.summary.slice(0, 60))))
+    && r === [...copilot.runs].reverse().find((x) => x.state === "kept" && !x.undone);
+  void keptAt;
+  const openCopilot = () => { setDock("copilot"); const l = layoutRef.current; if (!l.mediaOpen || l.left < 300) setLayout({ ...l, mediaOpen: true, left: Math.max(l.left, 300) }); };
+  // where new scenes start in the footage (once it has been watched)
+  const sceneKey = timeline ? timeline.tracks.filter((t) => t.kind === "video").flatMap((t) => t.clips.map((c) => `${c.media_id}${c.start}${c.source_in}${c.source_out}`)).join() : "";
+  useEffect(() => {
+    const load = () => {
+      const tl = latest.current.timeline;
+      if (!tl) return;
+      fetch(`/api/projects/${projectId}/scenes`, { method: "POST", headers: { "X-RJClip": "1", "Content-Type": "application/json" }, body: JSON.stringify({ timeline: tl }) })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) { setScenes(d.scenes.map((x: { t: number }) => x.t)); setUnscanned(d.unscanned); } }).catch(() => {});
+    };
+    const t = setTimeout(load, 400);
+    window.addEventListener("rjclip-scenes", load);
+    return () => { clearTimeout(t); window.removeEventListener("rjclip-scenes", load); };
+  }, [sceneKey, projectId]);
+
+  const setHints = (on: boolean) => { setShowScenes(on); try { localStorage.setItem("cf:hints", on ? "1" : "0"); } catch { /* storage unavailable */ } };
+  const findScenes = async () => {
+    setScanning(true); setHints(true);
+    toast("Watching your footage for scene changes…");
+    try { await scanFootage(projectId, ["scenes"]); window.dispatchEvent(new Event("rjclip-scenes")); toast("Scene changes are marked on the video track"); }
+    catch (e: any) { toast(e.message, true); } finally { setScanning(false); }
+  };
+
   const setAudio = (next: AudioSettings, label: string) => {
+    if (blockedByPreview()) return;
     const now = Date.now();
     if (!(lastLabel.current.label === label && now - lastLabel.current.at < 800)) history.current.push(snapshot(), label);
     lastLabel.current = { label, at: now };
@@ -317,7 +386,11 @@ export default function Editor({ projectId }: { projectId: string }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {   // Phase 22: find a tool
         e.preventDefault(); setShowSearch(true); return;
       }
-      if (el.closest("input, select, textarea")) return;
+      const field = el.closest("input, select, textarea, [contenteditable]") as HTMLInputElement | null;
+      // typing in a box keeps its keys; a ticked checkbox or a moved slider doesn't swallow Ctrl+Z, S, M…
+      const control = field?.tagName === "INPUT" && ["checkbox", "radio", "range", "color", "button"].includes(field.type);
+      if (field && !control) return;
+      if (control && !(e.ctrlKey || e.metaKey) && [" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
       const mod = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       if (titleDraw && (k === "enter" || k === "escape")) {   // finishing / cancelling drawing on the preview
@@ -328,7 +401,7 @@ export default function Editor({ projectId }: { projectId: string }) {
       if (k === " ") { e.preventDefault(); setPlaying((p) => !p); }
       else if (e.key === "?") setShowKeys((v) => !v);
       else if (e.key === "/" && !mod) {        // Phase 21: jump to the command box
-        e.preventDefault(); setRightTab("ai");
+        e.preventDefault(); openCopilot();
         setTimeout(() => (document.getElementById("rj-command") as HTMLInputElement | null)?.focus(), 50);
       }
       else if (k === "j" && !mod) seek(Math.max(0, playhead - 2));
@@ -402,9 +475,10 @@ export default function Editor({ projectId }: { projectId: string }) {
       else if (a === "toggle-media") setLayout({ ...layoutRef.current, mediaOpen: !layoutRef.current.mediaOpen }, true);
       else if (a === "theme") toggleTheme();
       else if (a === "tour") setTour(true);
-      else if (a === "command") setRightTab("ai");
+      else if (a === "command") { openCopilot(); setTimeout(() => document.getElementById("rj-command")?.focus(), 60); }
       return;
     }
+    if (t.ask) { openCopilot(); copilot.ask(t.ask); return; }
     if (!t.tab) return;
     setRightTab(t.tab);
     let tries = 0;
@@ -429,6 +503,16 @@ export default function Editor({ projectId }: { projectId: string }) {
     };
     setTimeout(find, 30);
   };
+
+  const capDoc = shown ?? (timeline && captions ? { timeline, effects, captions } : null);
+  const captionPreview = useMemo(() => (capDoc?.captions.enabled && byMedia
+    ? { chunks: captionChunks(capDoc.timeline, capDoc.effects, byMedia, capDoc.captions), settings: capDoc.captions } : null), [capDoc?.timeline, capDoc?.effects, byMedia, capDoc?.captions]);
+  const dockTabs = (
+    <div className="dock-tabs" role="tablist" aria-label="Left panel">
+      <button role="tab" aria-selected={dock === "media"} className={dock === "media" ? "on" : ""} onClick={() => setDock("media")}>Media</button>
+      <button role="tab" aria-selected={dock === "copilot"} className={"cp" + (dock === "copilot" ? " on" : "")} onClick={openCopilot}><CopilotMark size={13} busy={copilot.busy} />Copilot</button>
+    </div>
+  );
 
   if (loadError) return <div className="page"><h1>Can't open project</h1><p className="muted">{loadError}</p><a href="#/projects">Back to projects</a></div>;
   if (!project || !timeline) return <div className="page muted">Loading project…</div>;
@@ -459,7 +543,7 @@ export default function Editor({ projectId }: { projectId: string }) {
     <>
       <button className="btn icon ghost" title={`Undo${history.current.undoLabel ? ": " + history.current.undoLabel : ""} (Ctrl+Z)`} disabled={!history.current.canUndo} onClick={undo}><Icon name="undo" /></button>
       <button className="btn icon ghost" title={`Redo${history.current.redoLabel ? ": " + history.current.redoLabel : ""} (Ctrl+Shift+Z)`} disabled={!history.current.canRedo} onClick={redo}><Icon name="redo" /></button>
-      <span style={{ width: 1, height: 20, background: "var(--line)" }} />
+      <span className="tl-sep" />
       <button className="btn sm ghost" title="Split at playhead (S)" onClick={actions.split}><Icon name="scissors" size={14} />Split</button>
       <button className="btn sm ghost" title="Delete (Del)" disabled={!selection.length} onClick={() => actions.del(false)}><Icon name="trash" size={14} />Delete</button>
       <button className="btn sm ghost" title="Delete and close the gap (Shift+Del)" disabled={!selection.length} onClick={() => actions.del(true)}><Icon name="ripple" size={14} />Ripple delete</button>
@@ -477,16 +561,20 @@ export default function Editor({ projectId }: { projectId: string }) {
         <option value="whip">Whip pan</option>
         <option value="off">Plain cuts (undo smoothing)</option>
       </select>
-      <span style={{ width: 1, height: 20, background: "var(--line)" }} />
+      <span className="tl-sep" />
       <button className="btn sm ghost" title="Add a video track" aria-label="Video track" onClick={() => commit(addTrack(timeline, "video"), "Add video track")}><Icon name="plus" size={14} /><span className="lbl">Video track</span></button>
       <button className="btn sm ghost" title="Add an audio track" aria-label="Audio track" onClick={() => commit(addTrack(timeline, "audio"), "Add audio track")}><Icon name="plus" size={14} /><span className="lbl">Audio track</span></button>
       <span className="spacer" />
       <button className="btn icon ghost" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" onClick={() => setShowKeys(true)}><Icon name="keyboard" size={15} /></button>
-      <button className="btn icon ghost" title="Zoom out" onClick={() => setPps(Math.max(2, pps / 1.4))}><Icon name="zoomout" size={15} /></button>
+      <button className={"btn icon ghost" + (showScenes && unscanned?.length === 0 ? " lit" : "")} aria-label="Scene changes and copilot marks" aria-pressed={showScenes && unscanned?.length === 0} disabled={scanning || !unscanned}
+        title={scanning ? "Watching your footage for scene changes…" : unscanned?.length ? "Find where new scenes start in your footage" : showScenes ? "Hide scene changes and copilot marks" : "Show scene changes and copilot marks"}
+        onClick={() => { if (unscanned?.length) findScenes(); else setHints(!showScenes); }}><Icon name="scene" size={15} />{scanning && <span className="dot busy" />}</button>
+      <button className="btn icon ghost" title={`Track height: ${{ S: "small", M: "medium", L: "large" }[tlSize]} (click to change)`} aria-label="Track height" data-testid="track-size" onClick={() => setTlSize({ S: "M", M: "L", L: "S" }[tlSize] ?? "M")}><Icon name="rows" size={15} /></button>
+      <button className="btn icon ghost" title="Zoom out" onClick={() => setPps(Math.max(MIN_PPS, pps / 1.4))}><Icon name="zoomout" size={15} /></button>
       <input type="range" min={0} max={1} step={0.001} style={{ width: 110 }} title="Zoom (Ctrl + mouse wheel)"
-        value={Math.log(pps / 2) / Math.log(400)} onChange={(e) => setPps(2 * Math.pow(400, +e.target.value))} />
+        aria-label="Zoom" value={Math.log(pps / MIN_PPS) / Math.log(800 / MIN_PPS)} onChange={(e) => setPps(MIN_PPS * Math.pow(800 / MIN_PPS, +e.target.value))} />
       <button className="btn icon ghost" title="Zoom in" onClick={() => setPps(Math.min(800, pps * 1.4))}><Icon name="zoomin" size={15} /></button>
-      <button className="btn icon ghost" title="Fit timeline" onClick={() => { const d = timelineDuration(timeline); if (d > 0) setPps(Math.max(2, Math.min(800, (window.innerWidth - 240) / (d * 1.08)))); }}><Icon name="fit" size={15} /></button>
+      <button className="btn icon ghost" title="Fit timeline" onClick={() => { const d = timelineDuration(timeline); if (d > 0) setPps(Math.max(MIN_PPS, Math.min(800, ((document.querySelector(".tl-scroll")?.clientWidth ?? window.innerWidth - 240) - 16) / (d * 1.1)))); }}><Icon name="fit" size={15} /></button>
     </>
   );
 
@@ -506,7 +594,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           {{ saved: "All changes saved", pending: "Unsaved changes…", saving: "Saving…", error: "Save failed — retrying", conflict: "Changed elsewhere" }[save]}
         </span>
         {missing > 0 && <span className="chip err" title="Media panel → Find file to relink">{missing} media file(s) missing</span>}
-        <span className="spacer" />
+        <AskBar copilot={copilot} onOpen={openCopilot} />
         <button className="btn sm ghost tool-search-btn" title="Find a tool (Ctrl+K)" aria-label="Find a tool" onClick={() => setShowSearch(true)}>
           <Icon name="search" size={14} /><span className="lbl">Find a tool</span><kbd className="kbd">Ctrl K</kbd></button>
         {jobs.filter((j) => j.kind === "render" && (j.status === "running" || j.status === "queued")).map((j) => (
@@ -517,13 +605,13 @@ export default function Editor({ projectId }: { projectId: string }) {
         </button>
       </div>
       {save === "conflict" && (
-        <div className="banner err" style={{ position: "absolute", top: 46, left: 56, right: 0, zIndex: 20 }}>
+        <div className="banner err" style={{ position: "absolute", top: 46, left: 62, right: 0, zIndex: 20 }}>
           This project was changed in another window or tab. Your latest edits here were not saved.
           <button className="btn sm" onClick={() => window.location.reload()}>Reload project</button>
         </div>
       )}
       {save === "error" && saveError && (
-        <div className="banner" style={{ position: "absolute", top: 46, left: 56, right: 0, zIndex: 20 }}>{saveError}</div>
+        <div className="banner" style={{ position: "absolute", top: 46, left: 62, right: 0, zIndex: 20 }}>{saveError}</div>
       )}
       <div className="ed-mid" style={{ gridTemplateColumns: columns(layout) }}>
         {layout.mediaOpen && <div className="vsplit" role="separator" aria-orientation="vertical" aria-label="Resize the media panel" tabIndex={0}
@@ -532,11 +620,17 @@ export default function Editor({ projectId }: { projectId: string }) {
         <div className="vsplit" role="separator" aria-orientation="vertical" aria-label="Resize the tool panel" tabIndex={0}
           title="Drag to resize (double-click: back to normal)" style={{ right: layout.right - 3 }}
           onPointerDown={(e) => drag(e, (dx, _, l0) => ({ ...l0, right: l0.right - dx }))} onDoubleClick={resetPanels} onKeyDown={splitKeys("right")} />
-        <MediaLibrary project={project} jobs={jobs} usedIds={usedIds}
+        {layout.mediaOpen && dock === "copilot" ? (
+          <CopilotPanel copilot={copilot} tabs={dockTabs} doc={{ timeline, effects, captions: captions!, audio: audio! }} byMedia={byMedia} seek={(t) => { setPlaying(false); seek(t); }}
+            keep={keepCopilot} undoRun={undoRun} canUndo={canUndoRun} onClose={() => setLayout({ ...layoutRef.current, mediaOpen: false }, true)} />
+        ) : <MediaLibrary project={project} jobs={jobs} usedIds={usedIds} tabs={dockTabs}
           open={layout.mediaOpen} onToggle={() => setLayout({ ...layoutRef.current, mediaOpen: !layoutRef.current.mediaOpen }, true)}
           onAdd={(m) => commit(addMedia(timeline, m), "Add clip")}
-          onChanged={() => { reloadMedia(); refreshJobs(); }} />
-        <Monitor projectId={projectId} timeline={timeline} media={media} output={project.output} effects={effects} facecam={facecam} fxVolume={audio?.fx_volume ?? 1}
+          onChanged={() => { reloadMedia(); refreshJobs(); }} />}
+        <Monitor projectId={projectId} timeline={shown?.timeline ?? timeline} media={media} output={project.output} effects={shown?.effects ?? effects}
+          note={pv ? <div className="pv-flag" data-testid="preview-flag"><CopilotMark size={13} />{pv.view === "after" ? "Preview of the copilot's edit" : "Before the edit"}<span className="seg" role="group" aria-label="Show on the preview">
+            {(["before", "after"] as const).map((v) => <button key={v} aria-pressed={pv.view === v} onClick={() => copilot.setView(v)}>{v === "before" ? "Before" : "After"}</button>)}</span>
+            <button className="btn sm ghost" onClick={copilot.discard} disabled={copilot.busy}>Discard</button><button className="btn sm keep" onClick={keepCopilot} disabled={copilot.busy}>Keep</button></div> : null} facecam={facecam} fxVolume={audio?.fx_volume ?? 1}
           drawBox={rightTab === "blur" && drawing ? drawing.onBox : rightTab === "text" && titleDraw?.kind === "box" ? (b) => {
             commit(updateTitle(timeline, titleDraw.id, { x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w, h: b.h }), "Highlighter box");
             setTitleDraw(null);
@@ -551,6 +645,22 @@ export default function Editor({ projectId }: { projectId: string }) {
           captions={captionPreview}
           watermark={project?.watermark ?? null}
           titleSel={rightTab === "text" ? overlaySel : null}
+          pictureSel={rightTab === "text" ? overlaySel : null}
+          onPicture={(id, ch) => {
+            if (overlaySel !== id) setOverlaySel(id);
+            if (rightTab !== "text") setRightTab("text");
+            if (!ch) { setPlaying(false); return; }
+            const cur = latest.current.timeline!.overlays!.find((o) => o.id === id);
+            if (!cur) return;
+            const u = Math.max(0, Math.min(cur.duration, playhead - cur.start));
+            let tl = latest.current.timeline!, bad: string | undefined;
+            for (const [k, v] of Object.entries(ch) as [string, number][]) {
+              // a keyframed property gets a key here; anything else just changes
+              const r = k !== "size" && cur.keyframes[k as "x"]?.length ? setOverlayKey(tl, id, k as "x", u, v) : updateOverlay(tl, id, { [k]: v });
+              if (r.error !== undefined) bad = r.error; else tl = r.timeline;
+            }
+            commit(bad ? { error: bad } : { timeline: tl }, "size" in ch ? "Resize picture" : "rotation" in ch ? "Turn picture" : "Move picture", true);
+          }}
           onTitleMove={(id, x, y, done) => {
             const r = updateTitle(timeline, id, { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
             void done;
@@ -558,7 +668,7 @@ export default function Editor({ projectId }: { projectId: string }) {
           }}
           playhead={playhead} setPlayhead={setPlayhead} playing={playing} setPlaying={setPlaying} />
         <div className="pane side" ref={sideRef}>
-          <div className="pane-head side-tabs" role="tablist">
+          <div className="side-tabs" role="tablist" aria-orientation="vertical">
             {([
               ["clip", "sliders", "Clip", "Selected clip: speed, volume, position, colour, keyframes, transition"],
               ["fx", "wand", "FX", "Effects, bleeps, captions, audio"],
@@ -573,7 +683,7 @@ export default function Editor({ projectId }: { projectId: string }) {
               <button key={id} role="tab" aria-selected={rightTab === id} aria-label={id === "fx" ? "Effects" : id === "cam" ? "Face cam" : id === "history" ? "History" : label}
                 className={"side-tab" + (rightTab === id ? " on" : "") + (id === "clip" && rightTab !== "clip" && selection.length > 0 ? " attn" : "")}
                 title={id === "clip" && rightTab !== "clip" && selection.length > 0 ? "The selected clip's settings are here" : tip} onClick={() => setRightTab(id)}>
-                <Icon name={icon} size={15} /><span>{label}{id === "fx" && effects.length ? ` ${effects.length}` : ""}</span>
+                <Icon name={icon} size={18} /><span>{label}</span>{id === "fx" && effects.length > 0 && <span className="count">{effects.length}</span>}
               </button>
             ))}
           </div>
@@ -581,7 +691,7 @@ export default function Editor({ projectId }: { projectId: string }) {
             <BeatPanel projectId={projectId} timeline={timeline} media={media} commit={commit} beats={beats} setBeats={setBeats}
               showBeats={showBeats} setShowBeats={setShowBeats}
               top={<><MusicSection projectId={projectId} timeline={timeline} media={media} playhead={playhead} seek={(t) => { setPlaying(false); seek(t); }}
-                commit={commit} audio={audio!} setAudio={setAudio} onImported={() => { reloadMedia(); refreshJobs(); }} />
+                commit={commit} audio={audio!} setAudio={setAudio} onImported={async () => { await reloadMedia(); refreshJobs(); }} />
                 <MixerSection timeline={timeline} commit={commit} audio={audio!} setAudio={setAudio} /></>} />
           ) : rightTab === "blur" ? (
             <BlurPanel projectId={projectId} timeline={timeline} playhead={playhead} seek={(t) => { setPlaying(false); seek(t); }}
@@ -593,7 +703,8 @@ export default function Editor({ projectId }: { projectId: string }) {
               top={<BrandApply projectId={projectId} timeline={timeline} captions={captions!} watermarkOn={!!project?.watermark}
                 commit={commit} setCaptions={(c, label) => setFx(effects, c, label)}
                 onWatermark={() => { reloadMedia(); }} onMediaAdded={async () => { await reloadMedia(); refreshJobs(); }} />}
-              bottom={<><PictureOverlayPanel projectId={projectId} timeline={timeline} playhead={playhead} commit={commit} /><NameTagsPanel timeline={timeline} commit={commit} /></>} />
+              bottom={<><PictureOverlayPanel projectId={projectId} timeline={timeline} playhead={playhead} commit={commit} seek={(t) => { setPlaying(false); seek(t); }}
+                sel={overlaySel} setSel={setOverlaySel} /><NameTagsPanel timeline={timeline} commit={commit} /></>} />
           ) : rightTab === "script" ? (
             <ScriptPanel timeline={timeline} playhead={playhead} playing={playing} byMedia={byMedia} onFixWord={fixWord}
               seek={(t) => { setPlaying(false); seek(t); }} openEffects={() => setRightTab("fx")}
@@ -608,8 +719,6 @@ export default function Editor({ projectId }: { projectId: string }) {
               commit={commit} jobs={jobs} onJobs={refreshJobs} onMediaAdded={async () => { await reloadMedia(); refreshJobs(); }}
               saved={!dirty.current && save === "saved"}
               top={<>
-                <CommandBox projectId={projectId} timeline={timeline} effects={effects} audio={audio!} playhead={playhead} selection={selection}
-                  apply={applyAll} seek={(t) => { setPlaying(false); seek(t); }} undo={undo} redo={redo} />
                 <MulticamPanel projectId={projectId} timeline={timeline} media={media} selection={selection} commit={commit}
                   jobs={jobs} onJobs={refreshJobs} saved={!dirty.current && save === "saved"} /></>} />
           ) : rightTab === "history" ? (
@@ -639,12 +748,17 @@ export default function Editor({ projectId }: { projectId: string }) {
       {showSearch && <ToolSearch onClose={() => setShowSearch(false)} onPick={goToTool} />}
       <div className="splitter" role="separator" aria-orientation="horizontal" aria-label="Resize the timeline" tabIndex={0}
         title="Drag to resize (double-click: back to normal)" onPointerDown={startResize} onDoubleClick={resetPanels} onKeyDown={splitKeys("timeline")} />
-      <TimelineView projectId={projectId} timeline={timeline} media={media} selection={selection}
+      <TimelineView projectId={projectId} timeline={shown?.timeline ?? timeline} media={media} selection={selection} size={tlSize}
+        effects={shown?.effects ?? effects} fxColor={FX_COLOR} onEffect={(e, label) => setFx(effects.map((x) => (x.id === e.id ? e : x)), captions!, label)}
+        onEffectOpen={(e) => { setRightTab("fx"); setTimeout(() => { const el = document.querySelector(`[data-effect="${e.id}"]`); el?.scrollIntoView({ block: "center", behavior: "smooth" }); el?.classList.remove("section-flash"); void (el as HTMLElement | null)?.offsetWidth; el?.classList.add("section-flash"); }, 120); }}
+        captions={captionPreview?.chunks ?? null} onCaption={(c) => { setPlaying(false); seek(c.start + 0.01); setRightTab("script"); }}
+        scenes={showScenes && !pv ? scenes : []} preview={pv ? { marks: pv.marks, view: pv.view } : null}
+        aiPins={showScenes ? pins.map((x) => ({ t: pinnedAt(timeline, x), tone: x.tone, label: x.label })).filter((x): x is { t: number; tone: AiPin["tone"]; label: string } => x.t !== null) : []}
         setSelection={(sel) => {
           setSelection(sel);
           if (sel.length) setMarkerSel(null);
         }}
-        userMarkers={timeline.markers ?? []} markerSel={markerSel}
+        userMarkers={(shown?.timeline ?? timeline).markers ?? []} markerSel={markerSel}
         onMarkerSelect={(id) => { setMarkerSel(id); setSelection([]); setOverlaySel(null); }}
         playhead={playhead} seek={(t) => { seek(t); }} playing={playing} pps={pps} setPps={setPps} snapping={snapping}
         commit={(r, l) => { commit(r, l); force((n) => n + 1); }}
@@ -659,10 +773,9 @@ export default function Editor({ projectId }: { projectId: string }) {
         onRemoveTrack={(id) => commit(removeTrack(timeline, id), "Remove track")}
         slow={slow}
         markers={[
-          ...effects.filter((e) => e.enabled).map((e) => ({ t: effectTime(timeline, e), color: FX_COLOR[e.kind], title: e.kind + (e.word ? `: ${e.word}` : e.text ? `: ${e.text}` : "") })).filter((m) => m.t !== null),
           ...(showBeats ? beatTimes(timeline, Object.fromEntries(Object.entries(beats).map(([k, v]) => [k, v.beats]))).map((t) => ({ t, color: "#2bb38a", title: "beat" })) : []),
         ] as any}
-        overlaySel={overlaySel} onOverlaySelect={(kind, id) => { setOverlaySel(id); setRightTab(kind === "title" ? "text" : "blur"); }}
+        overlaySel={overlaySel} onOverlaySelect={(kind, id) => { setOverlaySel(id); setRightTab(kind === "blur" ? "blur" : "text"); }}
         toolbar={toolbar} />
     </div>
   );
@@ -677,7 +790,7 @@ const SHORTCUTS: [string, string][] = [
   ["Ctrl + A", "Select every clip"], ["Ctrl + L", "Link / unlink picture and sound"],
   ["Shift-click / Ctrl-click", "Select several clips (drag one to move them all)"],
   ["M", "Add a marker at the playhead"], ["Shift + ← / →", "Previous / next marker"],
-  ["Script tab: Delete", "Cut the selected words"], ["Esc", "Clear selection / close this"], ["?", "Show this list"], ["Ctrl+K", "Find a tool"], ["/", "Type a command (AI tab)"],
+  ["Script tab: Delete", "Cut the selected words"], ["Esc", "Clear selection / close this"], ["?", "Show this list"], ["Ctrl+K", "Find a tool"], ["/", "Ask the copilot"],
 ];
 
 function ShortcutSheet({ onClose }: { onClose: () => void }) {

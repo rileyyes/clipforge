@@ -18,9 +18,49 @@ from .schema import Clip, ColorAdjust, Keyframe
 # ---------------------------------------------------------------- keyframes
 
 
+CURVE_STEPS = 16   # a drawn curve is played as this many straight pieces (preview and export alike)
+
+
+def bezier(curve: Sequence[float], p: float) -> float:
+    """CSS cubic-bezier(x1, y1, x2, y2) at progress ``p`` (0..1)."""
+    if p <= 0:
+        return 0.0
+    if p >= 1:
+        return 1.0
+    x1, y1, x2, y2 = curve
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        s = (lo + hi) / 2
+        x = 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s * s * x2 + s ** 3
+        if x < p:
+            lo = s
+        else:
+            hi = s
+    s = (lo + hi) / 2
+    return 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s * s * y2 + s ** 3
+
+
+def expand(kfs: Sequence[Keyframe]) -> Sequence[Keyframe]:
+    """Turn drawn curves into short straight pieces; everything else is left as it is."""
+    if not any(k.ease == "curve" and k.curve for k in kfs[:-1]):
+        return kfs
+    out: list[Keyframe] = []
+    for a, b in zip(kfs, kfs[1:]):
+        if a.ease != "curve" or not a.curve:
+            out.append(a)
+            continue
+        for i in range(CURVE_STEPS):
+            p = i / CURVE_STEPS
+            out.append(Keyframe.model_construct(t=a.t + (b.t - a.t) * p, v=a.v + (b.v - a.v) * bezier(a.curve, p),
+                                                ease="linear", curve=None))
+    out.append(kfs[-1])
+    return out
+
+
 def value_at(kfs: Sequence[Keyframe], t: float, default: float) -> float:
     if not kfs:
         return default
+    kfs = expand(kfs)
     if t <= kfs[0].t:
         return kfs[0].v
     for a, b in zip(kfs, kfs[1:]):
@@ -45,7 +85,10 @@ def kf_expr(kfs: Sequence[Keyframe], src: str, default: float) -> str:
     (FFmpeg expressions can't hold variables across the whole if-tree reliably)."""
     if not kfs:
         return _num(default)
+    kfs = expand(kfs)
     S = f"({src})"
+    if len(kfs) > 24:   # deep if() chains hit FFmpeg's nesting limit: use a balanced tree instead
+        return _kf_tree(kfs, S)
     expr = _num(kfs[-1].v)
     for a, b in reversed(list(zip(kfs, kfs[1:]))):
         dv, dt = b.v - a.v, b.t - a.t
@@ -58,6 +101,29 @@ def kf_expr(kfs: Sequence[Keyframe], src: str, default: float) -> str:
             piece = f"({_num(a.v)}+{_num(dv)}*{p})"
         expr = f"if(lt({S},{_num(b.t)}),{piece},{expr})"
     return f"if(lt({S},{_num(kfs[0].t)}),{_num(kfs[0].v)},{expr})"
+
+
+def _piece(a: Keyframe, b: Keyframe, S: str) -> str:
+    dv, dt = b.v - a.v, b.t - a.t
+    p = f"(({S}-{_num(a.t)})/{_num(dt)})"
+    if a.ease == "hold" or abs(dv) < 1e-12:
+        return _num(a.v)
+    if a.ease == "ease":
+        return f"({_num(a.v)}+{_num(dv)}*{p}*{p}*(3-2*{p}))"
+    return f"({_num(a.v)}+{_num(dv)}*{p})"
+
+
+def _kf_tree(kfs: Sequence[Keyframe], S: str) -> str:
+    segs = list(zip(kfs, kfs[1:]))
+
+    def tree(lo: int, hi: int) -> str:
+        if hi - lo == 1:
+            return _piece(*segs[lo], S)
+        mid = (lo + hi) // 2
+        return f"if(lt({S},{_num(segs[mid][0].t)}),{tree(lo, mid)},{tree(mid, hi)})"
+
+    return (f"if(lt({S},{_num(kfs[0].t)}),{_num(kfs[0].v)},"
+            f"if(lt({S},{_num(kfs[-1].t)}),{tree(0, len(segs))},{_num(kfs[-1].v)}))")
 
 
 def animated(clip: Clip, prop: str) -> bool:

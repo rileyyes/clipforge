@@ -17,7 +17,11 @@ export type Look = (typeof LOOKS)[number];
 export interface ColorAdjust { brightness: number; contrast: number; saturation: number; gamma: number; temperature: number; look: Look }
 export type KfProp = "scale" | "x" | "y" | "rotation" | "opacity" | "volume";
 /** Value at a moment of the SOURCE media (seconds); ease shapes the move to the next keyframe. */
-export interface Keyframe { t: number; v: number; ease?: "linear" | "ease" | "hold" }
+export interface Keyframe {
+  t: number; v: number; ease?: "linear" | "ease" | "hold" | "curve";
+  /** Phase 24: ease "curve": a CSS-style cubic-bezier (x1, y1, x2, y2) */
+  curve?: [number, number, number, number] | null;
+}
 
 export interface Clip {
   id: string;
@@ -130,11 +134,15 @@ export interface Timeline {
 
 export const OVERLAY_PRESETS = ["none", "shake", "zoom", "slide_left", "slide_right", "slide_up", "slide_down", "bounce", "kenburns"] as const;
 export type OverlayPreset = typeof OVERLAY_PRESETS[number];
-export type OverlayProp = "x" | "y" | "scale" | "opacity";
+export type OverlayProp = "x" | "y" | "scale" | "opacity" | "rotation";
 /** Phase 23: a picture over the video. Keyframe times count from the overlay's own start. */
 export interface ImageOverlay {
   id: string; asset: string; label: string; start: number; duration: number;
   x: number; y: number; size: number; opacity: number; preset: OverlayPreset; strength: number;
+  /** A full black frame behind the picture, fading with it (intro cards) */
+  backdrop?: boolean;
+  /** Phase 24: degrees; play a GIF; a sound that starts with the picture */
+  rotation?: number; animate?: boolean; sound?: Sound | null; sound_volume?: number;
   keyframes: Partial<Record<OverlayProp, Keyframe[]>>;
 }
 

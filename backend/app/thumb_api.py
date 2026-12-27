@@ -328,6 +328,26 @@ def build_thumb_routes(svc, load, pid_of, body_model, err) -> list[Route]:
         return JSONResponse(director.refine(body.design, body.instruction, prov is not None,
                                             bool(prov and "reference" in prov.caps)))
 
+    async def look(request: Request):
+        """What a finished thumbnail looks like to a viewer: faces, brightness, colour (for the score)"""
+        pid = pid_of(request)
+        load(pid)
+        data = b""
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > 4 * 1024 * 1024:
+                return err(413, "image is larger than 4 MB")
+        from starlette.concurrency import run_in_threadpool
+        from .thumb_store import AssetError, decode_image
+        try:
+            img = decode_image(data)
+        except AssetError as exc:
+            return err(415, str(exc))
+        st = await run_in_threadpool(ta.frame_stats, img[:, :, :3])
+        k = 1 / 640                              # face boxes as fractions of the picture's width
+        return JSONResponse({"brightness": st["brightness"], "colorfulness": st["colorfulness"],
+                             "faces": [[round(v * k, 4) for v in f] for f in st["face_boxes"]]})
+
     async def asset(request: Request):
         pid = pid_of(request)
         load(pid)
@@ -473,6 +493,7 @@ def build_thumb_routes(svc, load, pid_of, body_model, err) -> list[Route]:
         Route(T + "/designs/{did}", save_draft, methods=["PUT"]),
         Route(T + "/designs/{did}", delete_design, methods=["DELETE"]),
         Route(T + "/designs/{did}/duplicate", duplicate, methods=["POST"]),
+        Route(T + "/look", look, methods=["POST"]),
         Route(T + "/designs/{did}/versions", save_version, methods=["POST"]),
         Route(T + "/designs/{did}/versions/{vid}", rename_version, methods=["PUT"]),
         Route(T + "/designs/{did}/versions/{vid}/restore", restore_version, methods=["POST"]),

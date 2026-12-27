@@ -20,10 +20,11 @@ function tourDone() { try { localStorage.setItem(KEY, "done"); } catch { /* stor
 type Step = { target?: string; title: string; text: string };
 export const TOUR_STEPS: Step[] = [
   { title: "Welcome to RJClip", text: "A 30-second look around the editor. Everything runs on your computer — nothing is uploaded unless you choose Publish. Tip: the AI Auto Editor (the wand on the left) can make a first cut for you." },
-  { target: ".ed-mid > .pane:first-of-type", title: "Your media", text: "Import recordings, music and images here (or drag files in). Click one to add it to the end of the timeline, or drag it where you want it." },
+  { target: ".ed-mid > .pane:not(.side)", title: "Your media", text: "Import recordings, music and images here (or drag files in). Double-click one to add it to the end of the timeline, or drag it where you want it. Move the mouse across a picture to skim through it." },
+  { target: ".askbar", title: "The copilot", text: "Say what you want, like “remove the silence” or “make a 30-second highlight reel”. You see the result on your timeline first, and nothing changes until you press Keep." },
   { target: ".monitor", title: "Preview", text: "Plays your edit with titles, effects, captions and music. Space plays and pauses; click a title here to drag it into place." },
-  { target: ".timeline", title: "Timeline", text: "Drag clips to move them, drag their edges to trim, S splits at the playhead, Ctrl+Z undoes. Titles, blurs and markers move with the clip they sit on." },
-  { target: ".side-tabs", title: "Tools", text: "Clip settings and looks, effects and captions, text (fonts, stickers, timers, name tags), edit by script, privacy blur, music and the sound mixer, face cam, AI help (type what to do, multicam, pacing checker, funny moments, hook checker, B-roll, voiceover) and saved versions." },
+  { target: ".timeline", title: "Timeline", text: "Drag clips to move them, drag their edges to trim, S splits at the playhead, Ctrl+Z undoes. Titles, pictures and markers move with the clip they sit on. Effects have their own row: drag them too." },
+  { target: ".side-tabs", title: "Tools", text: "Clip settings and looks, effects and captions, text (fonts, stickers, timers, name tags), edit by script, privacy blur, music (with free built-in songs) and the sound mixer, face cam, AI help (multicam, pacing checker, funny moments, hook checker, B-roll, voiceover) and saved versions." },
   { target: "[data-tour=export]", title: "Export", text: "When you're happy, Export makes the MP4. Your edits save automatically as you go." },
   { title: "That's it", text: "Press ? any time for the keyboard shortcuts. You can see this tour again from Settings." },
 ];

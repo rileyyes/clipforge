@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .storage import ID_RE
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 EPS = 1e-3  # 1 ms tolerance for float comparisons
 MIN_CLIP_DURATION = 0.04  # ~1 frame at 25 fps
 
@@ -120,7 +120,22 @@ class Keyframe(Strict):
     move to the next keyframe."""
     t: float = Field(ge=0, le=86400)
     v: float
-    ease: Literal["linear", "ease", "hold"] = "linear"
+    ease: Literal["linear", "ease", "hold", "curve"] = "linear"
+    # Phase 24: ease == "curve": a CSS-style cubic-bezier (x1, y1, x2, y2) you draw yourself.
+    # y may go past 0..1, so a move can wind up first or overshoot and settle.
+    curve: Optional[tuple[float, float, float, float]] = None
+
+    @model_validator(mode="after")
+    def _curve(self) -> "Keyframe":
+        if self.ease == "curve":
+            if self.curve is None:
+                raise ValueError("a custom curve needs its four numbers")
+            x1, y1, x2, y2 = self.curve
+            if not (0 <= x1 <= 1 and 0 <= x2 <= 1 and -1 <= y1 <= 2 and -1 <= y2 <= 2):
+                raise ValueError("curve handles must be inside 0..1 across and -1..2 up")
+        elif self.curve is not None:
+            self.curve = None
+        return self
 
 
 class Transition(Strict):
@@ -539,7 +554,7 @@ class FaceCam(Strict):
 OVERLAY_PRESETS = ("none", "shake", "zoom", "slide_left", "slide_right", "slide_up", "slide_down",
                    "bounce", "kenburns")
 # keyframe ranges for picture overlays (x/y are fractions of the frame, scale a multiplier of size)
-OV_KF_LIMITS = {"x": (-0.5, 1.5), "y": (-0.5, 1.5), "scale": (0.02, 5), "opacity": (0, 1)}
+OV_KF_LIMITS = {"x": (-0.5, 1.5), "y": (-0.5, 1.5), "scale": (0.02, 5), "opacity": (0, 1), "rotation": (-3600, 3600)}
 
 
 class ImageOverlay(Strict):
@@ -558,6 +573,13 @@ class ImageOverlay(Strict):
     opacity: float = Field(default=1.0, ge=0, le=1)
     preset: Literal[OVERLAY_PRESETS] = "none"
     strength: float = Field(default=0.5, ge=0, le=1)
+    backdrop: bool = False   # Phase 23: a full black frame behind the picture, fading with it (intro cards)
+    rotation: float = Field(default=0.0, ge=-360, le=360)   # Phase 24: degrees, clockwise
+    animate: bool = True     # Phase 24: play an animated GIF/WebP (off = its first frame)
+    # Phase 24: a sound that starts with the picture (it moves with it)
+    sound: Optional[Literal["boing", "scratch", "honk", "quack", "boom", "whoosh", "ding", "pop", "airhorn",
+                            "riser", "impact"]] = None
+    sound_volume: float = Field(default=0.8, ge=0, le=2)
     keyframes: dict[str, list[Keyframe]] = Field(default_factory=dict)
 
     @field_validator("id", "asset")
@@ -822,6 +844,8 @@ def migrate(data: dict) -> dict:
         data = {**data, "schema_version": 10}
     if data.get("schema_version", 10) < 11:  # v10 -> v11: picture overlays with motion and keyframes (none)
         data = {**data, "schema_version": 11}
+    if data.get("schema_version", 11) < 12:  # v11 -> v12: picture rotation, sound, motion curves (defaulted)
+        data = {**data, "schema_version": 12}
     return data
 
 

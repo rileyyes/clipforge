@@ -59,6 +59,13 @@ Single-user and local. One document per project, always loaded whole. JSON is hu
 
 Pure, immutable functions return `{timeline}` or `{error}` and never partially apply. Every UI gesture (drag, keyboard, inspector field) goes through them, so the 20 unit tests cover the real behaviour. Undo/redo stores structurally-shared snapshots. Linked clips (video + its audio) move, trim, split, delete and change speed together so sync can't break. Overlaps are rejected, never silently overwritten.
 
+## Phases 24 and 25: the copilot and the timeline
+
+- `frontend/src/timeline/copilot.ts` turns a request into steps by rules, and runs each step with the editor's own operations on a **copy** of the edit. `useCopilot.ts` holds the copy as a preview; the Editor draws it (`shown`) instead of the real edit and refuses other changes until it's kept or discarded. Keeping pushes one undo snapshot.
+- `backend/app/senses.py` answers what the browser can't: scene changes (FFmpeg scene score), laughter (short rhythmic bursts of voiced sound), highlights and topics. Results are cached per recording. `musiclib.py` synthesizes the built-in songs into `<workspace>/music`.
+- `TimelineView.tsx` redraws lanes only when the edit, zoom or a 256-pixel scroll block changes, not on every playback frame; `ClipArt.tsx` draws only the visible part of filmstrips and waveforms on canvas. `lanes.ts` packs overlapping items into rows.
+- Colours in `styles.css` follow one rule: grey is the room, colour is information. New kinds of material get one variable, used in the library, the timeline and the overview.
+
 ## Phase 21 helpers
 
 - `imageov.py`: picture overlays. `pose_at` gives the picture's place at a moment (keyframes, then the motion preset); `filter_steps` turns the same rules into FFmpeg expressions (scale on the picture's own time, overlay position in frame fractions, opacity by `geq` when keyframed). The editor mirrors them in `frontend/src/timeline/imageov.ts`; both check the same `backend/tests/data/imageov_vectors.json`.

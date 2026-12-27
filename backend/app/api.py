@@ -106,6 +106,7 @@ class Services:
         self.jobs.register("blur_track", self._blur_track)
         self.jobs.register("voice_setup", self._voice_setup)
         self.jobs.register("voiceover", self._voiceover)
+        self.jobs.register("copilot_scan", self._copilot_scan)
         try:  # the thumbnail maker is optional: never let it stop the editor starting
             from .thumb_api import register_thumb_jobs
             register_thumb_jobs(self)
@@ -130,6 +131,11 @@ class Services:
             thumb = media_svc.media_dir(pdir, "thumbs") / f"{mid}.jpg"
             media_svc.make_thumbnail(self.settings, asset, src, thumb)
             updates["thumbnail"] = thumb.name
+            from . import senses
+            try:                                       # Phase 24: pictures along the clip for the timeline
+                senses.filmstrip(self.settings, pdir, asset)
+            except ff.FFmpegError:
+                pass                                   # the single thumbnail is used instead
         ctx.check_cancel()
         if asset.has_audio:
             ctx.stage(2, count, "Analysing audio waveform")
@@ -333,6 +339,27 @@ class Services:
         from . import voiceover as VO
         ctx.stage(1, 1, "Downloading the voice")
         return VO.setup(self.settings.workspace, ctx.progress, ctx.cancel_event)  # VoiceError messages are shown as-is
+
+    def _copilot_scan(self, ctx: JobContext) -> dict:
+        """Phase 24: look and listen through the recordings on the timeline, once each."""
+        from . import reactions, senses
+        pid, want = ctx.job.project_id, ctx.job.params["want"]
+        p = self.store.load(pid)
+        pdir, media = self.store.dir(pid), p.media_by_id()
+        used = [m for m in dict.fromkeys(c.media_id for t in p.timeline.tracks if t.role != "music" for c in t.clips) if m in media]
+        steps = [(what, media[m]) for m in used for what in want
+                 if (media[m].has_video if what == "scenes" else media[m].has_audio)]
+        names = {"scenes": "Watching for new scenes", "sound": "Listening", "laughs": "Listening for laughter"}
+        for i, (what, a) in enumerate(steps, 1):
+            ctx.check_cancel()
+            ctx.stage(i, len(steps), f"{names[what]} · {a.original_name[:40]}")
+            if what == "scenes":
+                senses.scenes(self.settings, pdir, a, on_progress=ctx.progress, cancel=ctx.cancel_event)
+            elif what == "sound":
+                reactions.loudness(self.settings, pdir, a)
+            else:
+                senses.laughs(self.settings, pdir, a, cancel=ctx.cancel_event)
+        return {"scanned": len(steps)}
 
     def _voiceover(self, ctx: JobContext) -> dict:
         """Read a line of text aloud and add it to the project as a sound file."""
@@ -861,6 +888,143 @@ def build_routes(svc: Services) -> list[Route]:
         except ff.FFmpegError as exc:
             return err(422, f"Couldn't read the audio: {exc}")
         return JSONResponse({"talk": iv})
+
+    # -- Phase 24: what the copilot notices ----------------------------------
+    class ScanBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        want: list[Literal["scenes", "sound", "laughs"]] = Field(min_length=1, max_length=3)
+
+    async def copilot_scan(request: Request):
+        """Look/listen through the footage in the background (results are kept)"""
+        pid = pid_of(request)
+        body = await body_model(request, ScanBody)
+        load(pid)
+        want = sorted(set(body.want))
+        same = next((j for j in svc.jobs.list(pid) if j.kind == "copilot_scan" and j.status in ("queued", "running")
+                     and sorted(j.params.get("want", [])) == want), None)
+        job = same or svc.jobs.submit("copilot_scan", pid, {"want": want})
+        return JSONResponse(job.model_dump(), status_code=202)
+
+    class DraftBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        timeline: Optional[Timeline] = None     # an edit that isn't saved (a copilot preview); None = the saved one
+
+    def with_draft(p: Project, timeline: Optional[Timeline]) -> Project:
+        return p if timeline is None else p.model_copy(update={"timeline": timeline})
+
+    async def scene_changes(request: Request):
+        """Where new scenes start along the timeline (for recordings already scanned)"""
+        pid = pid_of(request)
+        from . import senses
+        body = await body_model(request, DraftBody) if request.method == "POST" else DraftBody()
+        found, todo = senses.known_scenes(with_draft(load(pid), body.timeline), store.dir(pid))
+        return JSONResponse({"scenes": found, "unscanned": todo})
+
+    class HighlightBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        target: float = Field(default=30.0, ge=3, le=3600)
+        kind: Literal["exciting", "funny", "topic"] = "exciting"
+        query: str = Field(default="", max_length=120)
+        timeline: Optional[Timeline] = None
+
+    async def highlights(request: Request):
+        """The best stretches of the edit: exciting, funny, or about a topic"""
+        pid = pid_of(request)
+        body = await body_model(request, HighlightBody)
+        from starlette.concurrency import run_in_threadpool
+        from . import senses
+        p = with_draft(load(pid), body.timeline)
+        try:
+            res = await run_in_threadpool(lambda: senses.highlights(p, S, store.dir(pid), target=body.target, kind=body.kind, query=body.query))
+        except ff.FFmpegError as exc:
+            return err(422, f"Couldn't read the footage: {exc}")
+        return JSONResponse(res)
+
+    async def video_topics(request: Request):
+        """Words this video keeps coming back to (from the transcript)"""
+        pid = pid_of(request)
+        from . import senses
+        return JSONResponse({"topics": senses.topics(load(pid), store.dir(pid))})
+
+    async def laughter(request: Request):
+        """Laughter along the timeline (a guess from the sound's rhythm)"""
+        pid = pid_of(request)
+        from starlette.concurrency import run_in_threadpool
+        from . import senses
+        p = load(pid)
+        try:
+            return JSONResponse({"laughs": await run_in_threadpool(senses.edit_laughs, p, S, store.dir(pid))})
+        except ff.FFmpegError as exc:
+            return err(422, f"Couldn't read the audio: {exc}")
+
+    async def media_filmstrip(request: Request):
+        """Layout of the recording's filmstrip (made on first use)"""
+        pid = pid_of(request)
+        from starlette.concurrency import run_in_threadpool
+        from . import senses
+        asset = load(pid).media_by_id().get(validate_id(request.path_params["mid"]))
+        if asset is None:
+            return err(404, "unknown media")
+        try:
+            m = await run_in_threadpool(senses.filmstrip, S, store.dir(pid), asset)
+        except ff.FFmpegError as exc:
+            return err(422, f"Couldn't make the filmstrip: {exc}")
+        return JSONResponse(m) if m else err(404, "This file has no picture.")
+
+    async def media_filmstrip_image(request: Request):
+        pid = pid_of(request)
+        load(pid)
+        try:
+            path = safe_join(store.dir(pid), "media", "thumbs", validate_id(request.path_params["mid"]) + ".strip.jpg")
+        except PathSecurityError:
+            return err(404, "not found")
+        if not path.is_file():
+            return err(404, "not found")
+        return FileResponse(path, media_type="image/jpeg")
+
+    # -- Phase 24: built-in music (composed by RJClip itself) -----------------
+    async def music_list(request: Request):
+        """The built-in, free-to-use music"""
+        from . import musiclib
+        return JSONResponse({"tracks": musiclib.listing(S.workspace)})
+
+    async def music_file(request: Request):
+        from starlette.concurrency import run_in_threadpool
+        from . import musiclib
+        tid = request.path_params["tid"]
+        if tid not in musiclib.BY_ID:
+            return err(404, "unknown track")
+        path = await run_in_threadpool(musiclib.get, S.workspace, S.ffmpeg_bin, tid)
+        return FileResponse(path, media_type="audio/flac")
+
+    class MusicUseBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        id: str = Field(max_length=40)
+
+    async def music_use(request: Request):
+        """Put a built-in track into the project's media"""
+        pid = pid_of(request)
+        body = await body_model(request, MusicUseBody)
+        from starlette.concurrency import run_in_threadpool
+        from . import musiclib
+        import shutil
+        if body.id not in musiclib.BY_ID:
+            return err(404, "unknown track")
+        p = load(pid)
+        src = await run_in_threadpool(musiclib.get, S.workspace, S.ffmpeg_bin, body.id)
+        digest = hashlib.sha256(src.read_bytes()).hexdigest()
+        have = next((m for m in p.media if m.sha256 == digest), None)
+        if have is not None:
+            return JSONResponse({"media": have.model_dump(mode="json"), "duplicate": True})
+        mid = new_id()
+        dest = media_svc.media_dir(store.dir(pid), "original") / f"{mid}.flac"
+        shutil.copyfile(src, dest)
+        asset = await run_in_threadpool(media_svc.build_asset, S, mid, dest, display_name(f"{musiclib.BY_ID[body.id].name} (built-in music).flac"))
+        asset.sha256 = digest
+        media_svc.mark_read_only(dest)
+        store.update(pid, lambda d: {**d, "media": d["media"] + [asset.model_dump(mode="json")]})
+        svc.jobs.submit("derive_media", pid, {"media_id": mid})
+        return JSONResponse({"media": asset.model_dump(mode="json"), "duplicate": False}, status_code=201)
 
     class WatermarkBody(BaseModel):
         model_config = ConfigDict(extra="forbid")
@@ -1643,7 +1807,11 @@ def build_routes(svc: Services) -> list[Route]:
         "add a marker \"NAME\" at M:SS | add a bar chart at M:SS | add a percent ring at M:SS | add a list at M:SS | "
         "add a progress bar | add a quote card at M:SS | add an end screen | add a subscribe button at M:SS | add a timer at M:SS | "
         "music to N% | voice to N% | sound effects to N% | mute <music|voice|A1|A2> | unmute ... | solo ... | unsolo ... | "
-        "blend <screen|multiply|overlay|soft light|add|lighten|darken|difference|normal> | undo. "
+        "blend <screen|multiply|overlay|soft light|add|lighten|darken|difference|normal> | undo | "
+        "remove silence | remove filler words | make a N second highlight reel | make a N second highlight reel about TOPIC | "
+        "find the best moments | find the funny moments | find moments about TOPIC | find scene changes | split at scene changes | "
+        "add captions | turn off captions | improve audio | fix colours | add zooms | add sound effects | "
+        "add <chill|calm|warm|upbeat|funny|retro|hype|cool|epic|tense> music | smooth jump cuts | make it more engaging. "
         "'here' means the playhead. If the request can't be done with these, return no lines. "
         'Reply ONLY with JSON: {"lines": ["...", "..."]}')
 
@@ -2150,13 +2318,30 @@ def build_routes(svc: Services) -> list[Route]:
         aid = new_id()
         ok, buf = cv2.imencode(".png", img)
         (d / f"{aid}.png").write_bytes(buf.tobytes())
-        return JSONResponse({"id": aid, "width": int(img.shape[1]), "height": int(img.shape[0])}, status_code=201)
+        from starlette.concurrency import run_in_threadpool
+        from . import fximages
+        anim = await run_in_threadpool(fximages.store_animation, data, d, aid)
+        return JSONResponse({"id": aid, "width": int(img.shape[1]), "height": int(img.shape[0]), "animation": anim}, status_code=201)
 
     async def list_fx_images(request: Request):
         pid = pid_of(request)
         load(pid)
         d = store.dir(pid) / "fx"
-        return JSONResponse({"images": [f.stem for f in sorted(d.glob("*.png"))] if d.exists() else []})
+        from . import fximages
+        ids = [f.stem for f in sorted(d.glob("*.png"), key=lambda f: (f.stat().st_mtime, f.stem))] if d.exists() else []
+        return JSONResponse({"images": ids, "animations": {i: m for i in ids if (m := fximages.meta(d, i))}})
+
+    async def fx_image_sheet(request: Request):
+        """Every frame of an animated picture on one sheet (for the preview)."""
+        pid = pid_of(request)
+        load(pid)
+        try:
+            path = safe_join(store.dir(pid), "fx", "anim", validate_id(request.path_params["aid"]) + ".webp")
+        except PathSecurityError:
+            return err(404, "not found")
+        if not path.is_file():
+            return err(404, "not found")
+        return FileResponse(path, media_type="image/webp")
 
     async def fx_image(request: Request):
         pid = pid_of(request)
@@ -2469,6 +2654,16 @@ def build_routes(svc: Services) -> list[Route]:
         Route(P + "/hook", hook_check, methods=["GET"]),
         Route(P + "/broll/clips", broll_clips, methods=["GET"]),
         Route(P + "/music/plan", music_plan, methods=["GET"]),
+        Route("/api/music", music_list, methods=["GET"]),
+        Route("/api/music/{tid}.flac", music_file, methods=["GET"]),
+        Route(P + "/music/use", music_use, methods=["POST"]),
+        Route(P + "/copilot/scan", copilot_scan, methods=["POST"]),
+        Route(P + "/scenes", scene_changes, methods=["GET", "POST"]),
+        Route(P + "/highlights", highlights, methods=["POST"]),
+        Route(P + "/topics", video_topics, methods=["GET"]),
+        Route(P + "/laughs", laughter, methods=["GET"]),
+        Route(P + "/media/{mid}/filmstrip", media_filmstrip, methods=["GET"]),
+        Route(P + "/media/{mid}/filmstrip.jpg", media_filmstrip_image, methods=["GET"]),
         Route(P + "/voiceover", voiceover, methods=["POST"]),
         Route("/api/voice", voice_status, methods=["GET"]),
         Route("/api/voice/setup", voice_setup, methods=["POST"]),
@@ -2547,6 +2742,7 @@ def build_routes(svc: Services) -> list[Route]:
         Route(P + "/fx/sounds/{sid}", project_sound_file),
         Route(P + "/fx/images", list_fx_images),
         Route(P + "/fx/images", upload_fx_image, methods=["POST"]),
+        Route(P + "/fx/images/{aid}/sheet", fx_image_sheet),
         Route(P + "/fx/images/{aid}", fx_image),
         Route("/api/sounds/{name}.wav", sound_preview),
         Route("/api/jobs", list_jobs),

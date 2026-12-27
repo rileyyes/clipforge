@@ -60,6 +60,8 @@ echo "== browser E2E: Phase 22 (resizable panels, tool search, folding, title ga
 python3 scripts/e2e_phase22.py 2>&1 | grep -E "OK|tool panel at|track headers|preview width|Error|assert|waiting for|line [0-9]+, in main"
 echo "== browser E2E: Phase 23 (picture overlays: motion presets, keyframes, export)"
 python3 scripts/e2e_phase23.py 2>&1 | grep -E "OK|Error|assert|line [0-9]+, in main"
+echo "== browser E2E: Phases 24-25 (copilot preview/keep/undo, new timeline, music library)"
+python3 scripts/e2e_phase24.py 2>&1 | grep -E "OK|after|overview|Error|assert|line [0-9]+, in main"
 echo "== smoke test: import, export, cached re-export through a running server"
 SMOKE_WS=$(mktemp -d)
 pushd backend >/dev/null

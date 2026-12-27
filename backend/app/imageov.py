@@ -18,6 +18,9 @@ Presets (``strength`` s in 0..1):
 * slide_*  — enters from off the frame's edge over 0.5 s (distance 0.2 + 0.6·s)
 * bounce   — drops and bounces upward (up to 15%·s of the frame height) for about 1.4 s
 * kenburns — slow zoom to 1 + 0.3·s and a slow pan over the whole overlay
+
+Phase 24: rotation (static or keyframed), animated GIFs (see fximages.py), and a sound that
+starts with the picture (``sound_events``; the export mixes it with the other sound effects).
 """
 from __future__ import annotations
 
@@ -64,14 +67,22 @@ def preset_py(ov: ImageOverlay, u: float) -> tuple[float, float, float]:
 
 
 def pose_at(ov: ImageOverlay, u: float) -> dict[str, float]:
-    """x, y (frame fractions), scale (multiplier of ``size``) and opacity at local time ``u``."""
+    """x, y (frame fractions), scale (multiplier of ``size``), opacity and rotation at local time ``u``."""
     dx, dy, mult = preset_py(ov, u)
     return {
         "x": value_at(_kfs(ov, "x"), u, ov.x) + dx,
         "y": value_at(_kfs(ov, "y"), u, ov.y) + dy,
         "scale": value_at(_kfs(ov, "scale"), u, 1.0) * mult,
-        "opacity": value_at(_kfs(ov, "opacity"), u, ov.opacity),
+        # a drawn curve may overshoot: a picture can't be more than solid or less than invisible
+        "opacity": min(1.0, max(0.0, value_at(_kfs(ov, "opacity"), u, ov.opacity))),
+        "rotation": value_at(_kfs(ov, "rotation"), u, ov.rotation),
     }
+
+
+def zoom_room(ov: ImageOverlay, W: int) -> float:
+    """How much bigger than ``size`` to draw the picture first, so a zoom stays sharp (1..3)."""
+    top = max(pose_at(ov, ov.duration * i / 60)["scale"] for i in range(61))
+    return round(max(1.0, min(top, 3.0, 2.0 / ov.size)), 2)
 
 
 # ---------------------------------------------------------------- FFmpeg
@@ -105,11 +116,13 @@ def needs_geq(ov: ImageOverlay) -> bool:
 
 
 def filter_steps(ov: ImageOverlay, W: int, H: int, a: float, b: float, k: int, last: str,
-                 tag: str) -> tuple[list[str], str]:
+                 tag: str, raster: float = 1.0, prep: str = "") -> tuple[list[str], str]:
     """The filter chain that places overlay ``ov`` (FFmpeg input ``k``) over stream ``last``.
 
     Returns (filters, new_last). The input must already be the picture (-loop 1, -t duration).
-    The picture's pts is moved to the overlay's start, so ``t`` is timeline seconds."""
+    The picture's pts is moved to the overlay's start, so ``t`` is timeline seconds.
+    ``raster``: how much bigger than its size the input was drawn (see zoom_room).
+    ``prep``: filters to run first (an animation's frame rate and size), ending in a comma."""
     tv = f"(t-{a:.4f})"                 # local time on the timeline (overlay filter)
     gv = f"(T-{a:.4f})"                 # local time on the timeline (geq, after the pts shift)
     kx = kf_expr(_kfs(ov, "x"), tv, ov.x)
@@ -119,13 +132,19 @@ def filter_steps(ov: ImageOverlay, W: int, H: int, a: float, b: float, k: int, l
     _, _, mult = _preset_expr(ov, "t")
     dx, dy, _ = _preset_expr(ov, tv)
     out: list[str] = []
-    out.append(f"[{k}:v]format=rgba,"
-               f"scale=w='max(2,trunc(iw*({ks})*({mult})))':h=-2:eval=frame,"
+    spin = ""
+    if _kfs(ov, "rotation") or abs(ov.rotation) > 1e-6:
+        # turned on a square see-through canvas big enough for any angle, so the centre stays put
+        kr = kf_expr(_kfs(ov, "rotation"), "t", ov.rotation)
+        spin = f"rotate=a='({kr})*PI/180':ow='ceil(hypot(iw,ih)/2)*2':oh=ow:c=black@0,"
+    shrink = f"/{raster:.4f}" if abs(raster - 1) > 1e-6 else ""
+    out.append(f"[{k}:v]{prep}format=rgba,{spin}"
+               f"scale=w='max(2,trunc(iw*({ks})*({mult}){shrink}))':h=-2:eval=frame,"
                f"setpts=PTS-STARTPTS+{a:.4f}/TB[ovp{tag}]")
     last_pic = f"ovp{tag}"
     if needs_geq(ov):
         ko = kf_expr(_kfs(ov, "opacity"), gv, ov.opacity)
-        out.append(f"[{last_pic}]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*({ko})'[ovq{tag}]")
+        out.append(f"[{last_pic}]geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip({ko},0,1)'[ovq{tag}]")
         last_pic = f"ovq{tag}"
     elif ov.opacity < 1:
         out.append(f"[{last_pic}]colorchannelmixer=aa={ov.opacity:.4f}[ovq{tag}]")
@@ -135,6 +154,16 @@ def filter_steps(ov: ImageOverlay, W: int, H: int, a: float, b: float, k: int, l
     out.append(f"[{last}][{last_pic}]overlay=x='{x}':y='{y}':enable='between(t,{a:.4f},{b:.4f})':"
                f"eof_action=pass:format=auto[ovo{tag}]")
     return out, f"ovo{tag}"
+
+
+# how long each sound plays with a picture (the same lengths as the preview files)
+SOUND_S = {"boom": 1.2, "impact": 1.2, "riser": 1.5, "whoosh": 0.6, "ding": 1.0, "airhorn": 1.0}
+
+
+def sound_events(overlays: Sequence[ImageOverlay]) -> list[tuple[float, float, str, float]]:
+    """(start, seconds, sound, volume) for every picture that has a sound."""
+    return [(ov.start, min(SOUND_S.get(ov.sound, 0.6), max(0.1, ov.duration)), ov.sound, ov.sound_volume)
+            for ov in overlays if ov.sound]
 
 
 def visible(ov: ImageOverlay, D: float, win: Optional[tuple[float, float]]) -> bool:
@@ -153,6 +182,7 @@ def add_overlays(overlays: Sequence[ImageOverlay], project_dir: Path, work: Path
     """Append every visible picture overlay to the filter graph. Returns (last, more, next input index).
 
     A picture that is missing from the project is skipped rather than failing the export."""
+    from . import fximages
     from .effects import image_png
     for i, ov in enumerate(overlays):
         if not visible(ov, D, win):
@@ -161,13 +191,41 @@ def add_overlays(overlays: Sequence[ImageOverlay], project_dir: Path, work: Path
         if not src.is_file():
             continue
         png = work / f"ov{tag}_{i:04d}.png"
-        try:
-            image_png(src, max(2, int(W * ov.size)), png)
-        except Exception:  # noqa: BLE001 - a broken picture must not kill the export
-            continue
+        raster = zoom_room(ov, W)
+        width = max(2, int(W * ov.size * raster))
+        anim = fximages.animation(project_dir / "fx", ov.asset) if ov.animate else None
+        if anim is None:
+            try:
+                image_png(src, width, png)
+            except Exception:  # noqa: BLE001 - a broken picture must not kill the export
+                continue
         dur = max(0.1, min(ov.start + ov.duration, D) - ov.start)
-        more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(png)]
-        steps, last = filter_steps(ov, W, H, ov.start, ov.start + dur, k, last, f"{tag}{i}")
+        if ov.backdrop:
+            # a full black frame under the picture: it takes only the picture's opacity (not its
+            # motion), so a fade-out of the picture also fades the black away
+            black = work / f"ovb{tag}_{i:04d}.png"
+            _black_frame(black, W, H)
+            bd = ov.model_copy(update={"size": 1.0, "x": 0.5, "y": 0.5, "preset": "none", "rotation": 0.0,
+                                       "keyframes": {k2: v for k2, v in ov.keyframes.items() if k2 == "opacity"}})
+            more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(black)]
+            steps, last = filter_steps(bd, W, H, ov.start, ov.start + dur, k, last, f"{tag}{i}b")
+            g.extend(steps)
+            k += 1
+        if anim is not None:
+            more += ["-ignore_loop", "0", "-t", f"{dur:.3f}", "-i", str(anim)]
+            prep = f"fps={F},scale={width}:-2:flags=lanczos,"
+        else:
+            more += ["-loop", "1", "-framerate", str(F), "-t", f"{dur:.3f}", "-i", str(png)]
+            prep = ""
+        steps, last = filter_steps(ov, W, H, ov.start, ov.start + dur, k, last, f"{tag}{i}", raster, prep)
         g.extend(steps)
         k += 1
     return last, more, k
+
+
+def _black_frame(path: Path, W: int, H: int) -> None:
+    """An opaque black W×H PNG (written once per export piece)."""
+    if path.exists():
+        return
+    from PIL import Image
+    Image.new("RGBA", (W, H), (0, 0, 0, 255)).save(path)

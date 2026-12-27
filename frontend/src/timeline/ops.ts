@@ -277,10 +277,17 @@ export function carryWithClips(before: Timeline, after: Timeline): Timeline {
     changed = true;
     return shiftBlur(b, d);
   });
+  const overlays = (after.overlays ?? []).map((x) => {
+    const d = shiftOf(baseClipAt(before, probe(x.start)));
+    if (!d) return x;
+    changed = true;
+    return { ...x, start: round6(Math.max(0, x.start + d)) };
+  });
   if (!changed) return after;
   return {
     ...after,
     ...(after.titles ? { titles } : {}),
+    ...(after.overlays ? { overlays } : {}),
     ...(after.markers ? { markers } : {}),
     ...(after.blurs ? { blurs } : {}),
   };
@@ -395,6 +402,7 @@ export function deleteClips(tl: Timeline, ids: string[], ripple = false): OpResu
     timeline: {
       ...moved,
       ...(removed.titles ? { titles: removed.titles.map((t) => ({ ...t, start: newTime(t.start) })) } : {}),
+      ...(removed.overlays ? { overlays: removed.overlays.map((o) => ({ ...o, start: newTime(o.start) })) } : {}),
       ...(removed.blurs ? { blurs: removed.blurs.map((b) => shiftBlur(b, newTime(b.start) - b.start)) } : {}),
       ...(removed.markers ? { markers: removed.markers.map((m) => ({ ...m, t: newTime(m.t) })) } : {}),
     },
@@ -775,6 +783,8 @@ export function cutRanges(tl: Timeline, ranges: [number, number][]): OpResult {
     // titles move with the picture; one that starts inside the cut starts where the cut was
     cur = { ...cur, titles: (cur.titles ?? []).map((t) => t.start >= b - EPS ? { ...t, start: round6(t.start - (b - a)) }
       : t.start > a ? { ...t, start: round6(a) } : t),
+      ...(cur.overlays ? { overlays: cur.overlays.map((o) => o.start >= b - EPS ? { ...o, start: round6(o.start - (b - a)) }
+        : o.start > a ? { ...o, start: round6(a) } : o) } : {}),
       blurs: (cur.blurs ?? []).map((x) => x.start >= b - EPS ? shiftBlur(x, -(b - a)) : x.start > a ? shiftBlur(x, a - x.start) : x),
       ...(cur.markers ? { markers: cur.markers.map((m) => m.t >= b - EPS ? { ...m, t: round6(m.t - (b - a)) } : m.t > a ? { ...m, t: round6(a) } : m) } : {}) };
     cur = withTracks(cur, (track) => {

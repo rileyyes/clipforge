@@ -11,11 +11,11 @@ const mem = new Map<string, string>();
 
 const previewW = (l: ReturnType<typeof fit>, w: number) => w - NAV - (l.mediaOpen ? l.left : COLLAPSED) - l.right;
 
-test("layout: defaults match the old sizes", () => {
-  assert.deepEqual(defaultLayout(1920, 1080), { left: 280, right: 290, timeline: 410, mediaOpen: true });
-  assert.deepEqual(defaultLayout(1366, 768), { left: 220, right: 290, timeline: 292, mediaOpen: true });
-  assert.deepEqual(defaultLayout(1280, 720), { left: 190, right: 280, timeline: 274, mediaOpen: true });
-  assert.equal(columns(defaultLayout(1280, 720)), "190px minmax(0, 1fr) 280px");
+test("layout: default sizes per window", () => {
+  assert.deepEqual(defaultLayout(1920, 1080), { left: 300, right: 360, timeline: 454, mediaOpen: true });
+  assert.deepEqual(defaultLayout(1366, 768), { left: 250, right: 346, timeline: 323, mediaOpen: true });
+  assert.deepEqual(defaultLayout(1280, 720), { left: 236, right: 336, timeline: 302, mediaOpen: true });
+  assert.equal(columns(defaultLayout(1280, 720)), "236px minmax(0, 1fr) 336px");
   assert.equal(columns({ left: 300, right: 300, timeline: 200, mediaOpen: false }), `${COLLAPSED}px minmax(0, 1fr) 300px`);
 });
 
@@ -41,9 +41,9 @@ test("layout: kept between sessions, and broken data is ignored", () => {
   assert.deepEqual(loadLayout(1920, 1080), defaultLayout(1920, 1080));
   saveLayout({ left: 333, right: 444, timeline: 300, mediaOpen: false });
   assert.deepEqual(loadLayout(1920, 1080), { left: 333, right: 444, timeline: 300, mediaOpen: false });
-  mem.set("cf:layout", "{nope");
+  mem.set("cf:layout2", "{nope");
   assert.deepEqual(loadLayout(1920, 1080), defaultLayout(1920, 1080));
-  mem.set("cf:layout", JSON.stringify({ left: "wide", right: 300, evil: 1 }));
+  mem.set("cf:layout2", JSON.stringify({ left: "wide", right: 300, evil: 1 }));
   assert.deepEqual(loadLayout(1920, 1080), { ...defaultLayout(1920, 1080), right: 300 });
 });
 
@@ -64,7 +64,7 @@ test("tool search finds tools by name and by other words", () => {
   // every word has to match something
   assert.ok(!searchTools("mixer zebra").length);
   // every tool says where it is and how to reach it
-  for (const t of TOOLS) assert.ok(t.action || t.tab, t.name);
+  for (const t of TOOLS) assert.ok(t.action || t.tab || t.ask, t.name);
   assert.equal(new Set(TOOLS.map((t) => t.name)).size, TOOLS.length);
 });
 

@@ -2,11 +2,14 @@ import React, { useRef, useState } from "react";
 import { api, fmtBytes, fmtTime, relinkMedia, thumbUrl, uploadMedia, type Job } from "../api";
 import type { MediaAsset, Project } from "../timeline/types";
 import { ACCEPT } from "../pages/Dashboard";
+import { SkimThumb } from "./ClipArt";
 import { Icon, useToast } from "./ui";
 
 type Upload = { key: string; name: string; progress: number; phase: "uploading" | "checking" };
 
-export default function MediaLibrary({ project, jobs, usedIds, onAdd, onChanged, open = true, onToggle }: {
+export default function MediaLibrary({ project, jobs, usedIds, onAdd, onChanged, open = true, onToggle, tabs }: {
+  /** the dock's tabs (Media, Copilot), shown as this panel's heading */
+  tabs?: React.ReactNode;
   project: Project; jobs: Job[]; usedIds: Set<string>;
   onAdd: (m: MediaAsset) => void; onChanged: () => void;
   /** Phase 22: folded away to a thin strip */
@@ -68,7 +71,7 @@ export default function MediaLibrary({ project, jobs, usedIds, onAdd, onChanged,
     && (!q || m.original_name.toLowerCase().includes(q)));
   return (
     <div className="pane media-pane">
-      <div className="pane-head">Media <span className="chip">{project.media.length}</span><span className="spacer" />
+      <div className="pane-head">{tabs ?? "Media"} <span className="spacer" />
         <button className="btn sm" aria-label="Import" title="Import video, audio or pictures" onClick={() => fileRef.current?.click()}><Icon name="upload" size={14} /><span className="lbl">Import</span></button>
         {onToggle && <button className="btn icon ghost xs" title="Hide the media panel (more room for the preview)" aria-label="Hide the media panel"
           onClick={onToggle} style={{ transform: "scaleX(-1)" }}><Icon name="chevron" size={14} /></button>}
@@ -116,14 +119,16 @@ export default function MediaLibrary({ project, jobs, usedIds, onAdd, onChanged,
             <div key={m.id} className="media-item" draggable title="Drag onto the timeline, or double-click to append"
               onDragStart={(e) => { e.dataTransfer.setData("application/x-rjclip-media", m.id); e.dataTransfer.effectAllowed = "copy"; }}
               onDoubleClick={() => onAdd(m)}>
-              <div className="media-thumb" style={m.thumbnail ? { backgroundImage: `url(${thumbUrl(project.id, m.id)})` } : {}}>
-                {!m.thumbnail && <Icon name={m.has_video ? "film" : "music"} size={20} />}
-                <span className="dur mono">{fmtTime(m.duration, false)}</span>
-              </div>
+              {m.has_video && !missing.has(m.id) ? (
+                <SkimThumb pid={project.id} mid={m.id} duration={m.duration} poster={m.thumbnail ? thumbUrl(project.id, m.id) : undefined}>{!m.thumbnail && <Icon name="film" size={20} />}</SkimThumb>
+              ) : (
+                <div className={"media-thumb" + (m.has_video ? "" : " sound")}>
+                  <Icon name={m.has_video ? "film" : "music"} size={20} /><span className="dur mono">{fmtTime(m.duration, false)}</span>
+                </div>)}
               <div className="media-info">
-                <div className="ellipsis" style={{ fontWeight: 600, fontSize: 12 }} title={m.original_name}>{m.original_name}</div>
-                <div className="muted" style={{ fontSize: 11 }}>
-                  {m.has_video ? `${m.width}×${m.height} · ${m.fps ? Math.round(m.fps * 100) / 100 : "?"} fps` : `${m.sample_rate ?? "?"} Hz audio`}
+                <div className="ellipsis" style={{ fontWeight: 600 }} title={m.original_name}>{m.original_name}</div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {m.has_video ? `${m.width}×${m.height} · ${m.fps ? Math.round(m.fps * 100) / 100 : "?"} fps` : `${m.sample_rate ? `${Math.round(m.sample_rate / 100) / 10} kHz` : "Sound"}${m.channels === 1 ? " mono" : m.channels === 2 ? " stereo" : ""}`}
                   {" · "}{fmtBytes(m.size_bytes)}
                 </div>
                 <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>

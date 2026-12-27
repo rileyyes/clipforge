@@ -142,7 +142,7 @@ jobs:
         shell: bash
         run: |
           fail=0
-          for t in e2e_browser e2e_autoedit e2e_effects e2e_audio e2e_history e2e_phase6 e2e_library e2e_shorts e2e_publish e2e_facecam e2e_phase10 e2e_phase11 e2e_phase12 e2e_phase13 e2e_phase14 e2e_phase15 e2e_phase16 e2e_phase17 e2e_phase18 e2e_phase19 e2e_phase20 e2e_phase21 e2e_phase22 e2e_phase23 e2e_thumbnails; do
+          for t in e2e_browser e2e_autoedit e2e_effects e2e_audio e2e_history e2e_phase6 e2e_library e2e_shorts e2e_publish e2e_facecam e2e_phase10 e2e_phase11 e2e_phase12 e2e_phase13 e2e_phase14 e2e_phase15 e2e_phase16 e2e_phase17 e2e_phase18 e2e_phase19 e2e_phase20 e2e_phase21 e2e_phase22 e2e_phase23 e2e_phase24 e2e_thumbnails; do
             echo "::group::$t"
             if ! python scripts/$t.py; then echo "::error title=$t::browser E2E failed"; fail=1; fi
             echo "::endgroup::"
@@ -155,6 +155,38 @@ jobs:
           name: e2e-screenshots
           path: /tmp/rjclip-e2e-*/*.png
           retention-days: 5
+
+  real-speech:
+    name: Speech-to-text for real (offline voice -> Whisper)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install FFmpeg
+        timeout-minutes: 20
+        run: bash scripts/ci/install_ffmpeg.sh
+      - name: Install RJClip with speech-to-text, and the offline voice
+        run: |
+          python -m pip install -r backend/requirements.txt -r backend/requirements-ai.txt
+          mkdir -p /tmp/piper && cd /tmp/piper
+          curl -fsSL --retry 3 -o piper_linux_x86_64.tar.gz https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
+          tar xzf piper_linux_x86_64.tar.gz
+          curl -fsSL --retry 3 https://github.com/rhasspy/piper/releases/download/v0.0.2/voice-en-us-libritts-high.tar.gz | tar xz -C /tmp/piper
+      - name: Read known sentences aloud, transcribe them, compare
+        shell: bash
+        env:
+          RJCLIP_TEST_PIPER_DIR: /tmp/piper
+        run: |
+          set +e
+          python scripts/real_speech_test.py 2>&1 | tee speech.log
+          code=${PIPESTATUS[0]}
+          if [ $code -ne 0 ]; then echo "::error title=real speech::$(tail -12 speech.log | tr '\n' '|')"; else echo "::notice title=real speech::$(tail -3 speech.log | tr '\n' '|')"; fi
+          exit $code
 
   security:
     name: Dependency scans
@@ -173,7 +205,11 @@ jobs:
         run: |
           python -m pip install pip-audit
           set +e
-          pip-audit -r backend/requirements.txt -r backend/requirements-ai.txt --progress-spinner off 2>&1 | tee audit-py.log
+          # CVE-2026-137940 (Pillow <= 13.0.0): a crash in ImageMath division. RJClip never uses ImageMath
+          # (checked here), and there was no fixed release to install on 2026-12-27. Remove this
+          # exception once Pillow 13.1 is out.
+          if grep -rn "ImageMath" backend/app; then echo "::error title=pip-audit::ImageMath is used: drop the CVE-2026-137940 exception"; exit 1; fi
+          pip-audit -r backend/requirements.txt -r backend/requirements-ai.txt --progress-spinner off --ignore-vuln CVE-2026-137940 2>&1 | tee audit-py.log
           code=${PIPESTATUS[0]}
           grep -E "^[A-Za-z0-9_.-]+ +[0-9]" audit-py.log | head -30 | sed 's/^/::error title=pip-audit::/'
           exit $code
@@ -285,15 +321,33 @@ jobs:
           Write-Output "::notice title=portable size::$zipMb MB zipped"
           Stop-Process -Id $p.Id -Force
           Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force
-      - name: Build the installer (Inno Setup, unsigned)
+      - name: Build the installer (Inno Setup)
         shell: powershell
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          & $iscc /Q "/DAppVersion=0.17.$env:GITHUB_RUN_NUMBER" "/DSourceDir=$pwd\portable\RJClip" "/DOutDir=$pwd\portable" scripts\windows\rjclip.iss
+          & $iscc /Q "/DAppVersion=0.25.$env:GITHUB_RUN_NUMBER" "/DSourceDir=$pwd\portable\RJClip" "/DOutDir=$pwd\portable" scripts\windows\rjclip.iss
           if ($LASTEXITCODE -ne 0) { Write-Output "::error title=installer::ISCC failed"; exit 1 }
           $mb = [math]::Round((Get-Item portable\RJClip-Setup-win64.exe).Length / 1MB, 1)
           Write-Output "::notice title=installer size::$mb MB"
+      # Signing needs a paid certificate. Until the two secrets below exist this step says so and
+      # does nothing; docs/PACKAGING.md explains how to add them.
+      - name: Sign the installer (only when a certificate is set up)
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if (-not $env:CERT_B64) { Write-Output "::notice title=signing::No certificate is set up, so the installer is unsigned."; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASSWORD /tr http://timestamp.digicert.com /td SHA256 portable\RJClip-Setup-win64.exe
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            & $signtool.FullName verify /pa portable\RJClip-Setup-win64.exe
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } finally { Remove-Item $pfx -ErrorAction SilentlyContinue }
       - name: Install it, run it with nothing else on PATH, uninstall it
         shell: powershell
         run: |

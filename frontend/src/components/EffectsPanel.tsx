@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { picturesChanged } from "../pictures";
 import { api, ApiError, effectSoundUrl, fmtTime, library, type BrollSuggestion, type Job, type LibraryItem } from "../api";
 import LibraryPanel from "./LibraryPanel";
 import { activeEffects, effectTime, moveEffectTo, newEffectAt, parseTime } from "../timeline/effects";
@@ -63,7 +64,7 @@ export default function EffectsPanel({ projectId, timeline, effects, captions, p
   const toast = useToast();
 
   const loadStatus = () => call<any>("GET", `/api/projects/${projectId}/fx/status`).then(setStatus).catch(() => {});
-  const loadImages = () => call<any>("GET", `/api/projects/${projectId}/fx/images`).then((r) => setImages(r.images)).catch(() => {});
+  const loadImages = () => call<any>("GET", `/api/projects/${projectId}/fx/images`).then((r) => { setImages(r.images); picturesChanged(); }).catch(() => {});
   useEffect(() => { loadStatus(); loadImages(); }, [projectId]);
   const tJob = jobs.find((j) => j.kind === "transcribe");
   const tActive = tJob && (tJob.status === "queued" || tJob.status === "running");
@@ -152,7 +153,7 @@ export default function EffectsPanel({ projectId, timeline, effects, captions, p
         </div>
         <label className="field">Extra words to bleep (comma separated)<input type="text" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. a name, a slang word" /></label>
         {tr && tr.transcribed === 0 && (
-          <div className="banner" style={{ borderRadius: 8, fontSize: 12 }} data-testid="bleep-needs-transcript">
+          <div className="banner" style={{ borderRadius: 3, fontSize: 12 }} data-testid="bleep-needs-transcript">
             <Icon name="warn" size={13} />
             {tr.media_in_edit === 0 ? "Add a clip with speech to the timeline first."
               : !status?.transcriber ? "Bleeping needs the speech transcribed first, and the free transcriber isn't installed yet — see step 1 above."
@@ -341,7 +342,7 @@ export default function EffectsPanel({ projectId, timeline, effects, captions, p
           </select></div>
         {rows.length === 0 && <div className="muted" style={{ fontSize: 12 }}>None yet.</div>}
         {rows.slice(0, 400).map(({ e, t }) => (
-          <div key={e.id} className="fx-card" style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 8, display: "grid", gap: 6, opacity: e.enabled && t !== null ? 1 : 0.5, borderLeft: `3px solid ${KIND_COLOR[e.kind]}` }}>
+          <div key={e.id} data-effect={e.id} className="fx-card" style={{ border: "1px solid var(--line)", borderRadius: 3, padding: 8, display: "grid", gap: 6, opacity: e.enabled && t !== null ? 1 : 0.5, borderLeft: `3px solid ${KIND_COLOR[e.kind]}` }}>
             <div className="row" style={{ gap: 6 }}>
               <input type="checkbox" checked={e.enabled} title="Use this effect" onChange={(ev) => patch(e.id, { enabled: ev.target.checked, needs_review: false }, ev.target.checked ? "Enable effect" : "Disable effect")} />
               <strong className="ellipsis" style={{ fontSize: 12 }} title={KIND_LABEL[e.kind]}>{KIND_LABEL[e.kind]}</strong>

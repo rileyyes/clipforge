@@ -198,6 +198,34 @@ Use a talking video with speech transcribed (Effects → Transcribe speech), ide
 
 **Notes:** the caption preview is a close look-alike; the export is exact. Fixing a word changes only its text (not when it's said). If you transcribe that recording again, its fixes are replaced.
 
+## Phase 25: the new timeline and look
+
+| # | Do this | You should see |
+|---|---|---|
+| 25.1 | Open a project and press **Fit timeline** (last button above the timeline) | Clips show pictures from the right moments, with waveforms under them |
+| 25.2 | Press the scene button (two frames, near the zoom slider) | It turns gold when it's done; dashed lines mark where new shots start. Click one: the playhead jumps there |
+| 25.3 | Effects tab → add a zoom. Drag it along the **Effects** lane, then pull its right edge | It moves and gets longer; Ctrl+Z takes each back. Click it: its settings open |
+| 25.4 | Zoom in a few times, then click and drag in the thin **overview** strip above the ruler | The timeline jumps, and scrolls along with the outlined window |
+| 25.5 | Press the track height button (stacked rows) three times | Tall, short, then back to medium |
+| 25.6 | Move the mouse across a recording's picture in the Media panel | You skim through it; the time follows |
+| 25.7 | Music tab → **Music library** → ▶ on a few songs, then **Add** | You hear it (the first time takes a few seconds), then it sits on a music track. **Please say which ones sound bad: no person has listened to them yet** |
+| 25.8 | Moon / sun button at the bottom left | The light theme; everything stays readable |
+
+## Phase 24: the copilot
+
+| # | Do this | You should see |
+|---|---|---|
+| 24.1 | Press `/`, type **remove the silence**, Enter | The Copilot panel shows the step working, then how many pauses it cut. A gold bar over the preview says it's a preview |
+| 24.2 | Press **Before**, then **After** | Before: the parts to go are striped. After: the shorter edit; play it to judge |
+| 24.3 | **Keep**, then Ctrl+Z | The edit is saved in one step, and one undo brings everything back |
+| 24.4 | Ask **remove the silence and add zooms**, switch one step off, then **Keep** | Only the other step is applied |
+| 24.5 | Ask **make a 30-second highlight reel**, then **Discard** | A short edit appears, then your own edit is back untouched |
+| 24.6 | Ask **find the funny moments** on a video with laughing | Named markers where people laugh. Real laughter hasn't been tested yet, so tell me what it misses |
+| 24.7 | Ask for something odd ("make it look awesome") | It says it can't do that yet and lists what it can do |
+| 24.8 | Text tab → add a picture → turn it with the round handle on the preview; upload a GIF | The picture turns; the GIF plays in the preview and the export |
+| 24.9 | Key a picture's Across twice, click the first key, pick **Overshoot** or drag the curve's handles | It moves past its place and settles |
+| 24.10 | Thumbnails → open a design and look at its score card; save two versions and press **Compare** | A score with what to fix; both versions side by side |
+
 ## Phase 23: pictures that move
 
 | # | Do this | You should see |
@@ -212,6 +240,9 @@ Use a talking video with speech transcribed (Effects → Transcribe speech), ide
 | 23.8 | Set **Opacity** keys (e.g. 0 at the start, 100% a second later) | The picture fades in between the two keys |
 | 23.9 | Export the project | The picture is in the video at the same place and size as in the preview, and it moves as you set it |
 | 23.10 | Remove the picture (Remove picture), then Ctrl+Z | It goes and comes back with its keyframes and motion |
+| 23.11 | Text tab → Pictures over the video → **Upload picture…** → pick a JPEG or WebP from your computer | The picture is added to the picker and selected; no need to visit Effects |
+| 23.12 | Pick a picture and press **Intro card** | A black frame with the picture in the middle appears at the playhead for 4 seconds: it fades in over half a second, holds, and fades out |
+| 23.13 | Select a picture overlay and tick **Black background behind the picture** | The area around the picture goes black, and it fades with the picture; the export matches the preview |
 
 ## Phase 22: a roomier, easier editor
 

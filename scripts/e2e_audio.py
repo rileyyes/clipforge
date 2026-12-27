@@ -71,7 +71,7 @@ async def main(pid):
         await pg.mouse.click(box["x"] + box["width"] / 2, box["y"] + 30)
         await pg.get_by_label("Transition in").select_option("crossfade")
         await pg.get_by_text("Crossfade in", exact=False).count()
-        assert await pg.locator(".clip.video [title='Crossfade in']").count() == 1, "transition badge on the clip"
+        assert await pg.get_by_test_id("transition-mark").count() == 1, "transition badge on the clip"
         # fade the music clip
         music = pg.locator(".lane").nth(3).locator(".clip")
         mb = await music.bounding_box()
@@ -108,7 +108,7 @@ async def main(pid):
         await pg.goto(f"{B}/#/editor/{pid}")
         await pg.get_by_role("tab", name="Effects").click()
         assert await pg.get_by_label("Duck music under voice").input_value() == "strong"
-        assert await pg.locator(".clip.video [title='Crossfade in']").count() == 1
+        assert await pg.get_by_test_id("transition-mark").count() == 1
         print("settings persisted after reopen")
         assert not errs, errs
         await b.close()
