@@ -166,6 +166,56 @@ async def main(pid, pic):
         await saved()
         assert len(overlays()[0]["keyframes"]["x"]) == 2
 
+        # ---- upload a JPEG straight from the panel: it's added to the picker and selected
+        jpg = TMP / "cover.jpg"
+        Image.new("RGB", (240, 160), (250, 40, 40)).save(jpg)
+        before = await panel.get_by_label("Picture to add").locator("option").count()
+        await panel.get_by_test_id("overlay-file").set_input_files(str(jpg))
+        await pg.wait_for_function("(n) => document.querySelectorAll('[aria-label=\"Picture to add\"] option').length > n", arg=before)
+        red = await panel.get_by_label("Picture to add").input_value()
+        assert red != pic, "the uploaded picture should be selected"
+        # a file that isn't a picture says so and adds nothing
+        bad = TMP / "notes.png"
+        bad.write_text("not a picture")
+        await panel.get_by_test_id("overlay-file").set_input_files(str(bad))
+        await panel.get_by_role("alert").wait_for()
+        await pg.wait_for_timeout(200)
+        errs[:] = [e for e in errs if "415" not in e]        # that refusal is expected
+
+        # ---- intro card: the uploaded picture on black at 5 s, fading in and out
+        await seek(5.0)
+        await panel.get_by_test_id("intro-add").click()
+        await saved()
+        card = [o for o in overlays() if o["asset"] == red]
+        assert len(card) == 1 and card[0]["backdrop"], card
+        assert [k["v"] for k in card[0]["keyframes"]["opacity"]] == [0, 1, 1, 0], card
+        assert await panel.get_by_test_id("overlay-backdrop").is_checked()
+        await seek(6.5)
+        back = pg.get_by_test_id("picture-overlay-backdrop")
+        await back.wait_for()
+        assert float(await back.evaluate("e => getComputedStyle(e).opacity")) > 0.95
+        await panel.get_by_test_id("overlay-backdrop").uncheck()
+        await saved()
+        assert not [o for o in overlays() if o["asset"] == red][0]["backdrop"]
+        await panel.get_by_test_id("overlay-backdrop").check()
+        await saved()
+
+        # ---- export: black around the red card, grey video before it
+        j = api("POST", f"/api/projects/{pid}/exports", {"filename": "phase23", "quality": "draft"})
+        jid = j.get("job_id") or j["id"]
+        done = wait_job(jid)
+        assert done["status"] == "succeeded", done
+        out = sorted((WS / "projects" / pid / "exports").glob("*.mp4"))[-1]
+
+        def frame(t):
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(out), "-frames:v", "1", "-f", "rawvideo",
+                                  "-pix_fmt", "rgb24", "pipe:1"], capture_output=True, check=True).stdout
+            return np.frombuffer(raw, np.uint8).reshape(360, 640, 3)
+        assert frame(0.4)[10, 10].mean() > 90, frame(0.4)[10, 10]
+        f = frame(6.5)
+        assert f[10, 10].mean() < 20 and f[180, 320, 0] > 180 and f[180, 320, 1] < 90, (f[10, 10], f[180, 320])
+        print("intro card in the export: corner", f[10, 10], "centre", f[180, 320])
+
         await no_overflow("Text tab: picture overlay editor")
         await pg.screenshot(path=str(TMP / "pictures.png"))
         assert not errs, errs
